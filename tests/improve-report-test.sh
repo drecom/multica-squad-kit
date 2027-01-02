@@ -129,6 +129,8 @@ cat >"$test_dir/expected.md" <<'EXPECTED'
 
 対象の終わったタスク: 6 件
 
+ループが作ったタスクを除いた数: 0 件
+
 | 工程 | 戻りの数 | 実行の回数 | 実行の時間（秒） | トークンの数 |
 | --- | --- | --- | --- | --- |
 | 要件 | 0 | 1 | 60 | 10 |
@@ -152,6 +154,61 @@ cat >"$test_dir/expected.md" <<'EXPECTED'
 EXPECTED
 diff "$test_dir/expected.md" "$test_dir/report.md" || fail "報告が期待と違います"
 [[ $(snapshot) == "$before" ]] || fail "報告の実行でタスクやコメントが変わりました"
+
+echo "== ループが作ったタスクは、作り手によらず数えと費用に入れない（7-3）"
+cp "$test_dir/world.json" "$test_dir/world-before-loop.json"
+cp "$test_dir/report.md" "$test_dir/report-before-loop.md"
+cat >"$test_dir/loop.py" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+path, sample = Path(sys.argv[1]), sys.argv[2]
+world = json.loads(path.read_text(encoding="utf-8"))
+uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
+project, moved_from, old_sweeper, sweeper, watcher = uid(1), uid(2), uid(0x60), uid(0x61), uid(0x90)
+
+
+def add(number, title, first_line, creator, creator_type="agent"):
+    world["issues"][uid(number)] = {
+        "id": uid(number), "identifier": f"LOOP-{number}", "title": title, "status": "done", "project_id": project,
+        "metadata": {}, "created_at": "2026-12-01T00:00:00Z", "updated_at": "2026-12-10T00:00:00Z",
+        "creator_id": creator, "creator_type": creator_type, "description": first_line + "\n\n本文\n",
+        "assignee_id": None, "assignee_type": None, "status_category": "done"}
+    world["issue_runs"][uid(number)] = [{
+        "id": uid(0xa00 + number), "issue_id": uid(number), "agent_id": uid(0x13), "status": "completed",
+        "created_at": "2026-12-09T09:00:00Z", "started_at": "2026-12-09T10:00:00Z",
+        "completed_at": "2026-12-09T10:01:00Z", "trigger_comment_id": None,
+        "usage": [{"provider": "claude", "model": "m", "input_tokens": 9000, "cache_write_tokens": 0,
+                   "cache_read_tokens": 0, "output_tokens": 0}]}]
+    world["comments"][uid(number)] = []
+
+
+if sample == "loop":
+    number = 0x500
+    for creator, creator_type, stated in ((old_sweeper, "agent", project), (sweeper, "agent", project),
+                                          (watcher, "member", project), (old_sweeper, "agent", moved_from)):
+        for title, kind in (("改善のループの記録の写し 1〜2 行目", "写し"),
+                            ("改善のループの掃除の記録 LOOP-1 1〜2 行目", "記録"),
+                            ("改善のループの掃除の報告 LOOP-1", "報告"),
+                            ("改善のループの教訓の候補: demo", "教訓の候補")):
+            number += 1
+            add(number, title, f"改善のループ: {kind} {stated}", creator, creator_type)
+else:
+    add(0x600, "改善のループの掃除の報告の見直し", f"改善のループ: 報告 {project}", sweeper)
+    add(0x601, "改善のループの掃除の報告 LOOP-2", "掃除の報告を直す", sweeper)
+    add(0x602, "改善のループの掃除の記録 LOOP-2 1〜2 行目", f"改善のループ: 写し {project}", sweeper)
+path.write_text(json.dumps(world, ensure_ascii=False), encoding="utf-8")
+PY
+python3 "$test_dir/loop.py" "$test_dir/world.json" loop
+report "$project" >"$test_dir/report.md" || fail "ループのタスクがあると報告が出ません"
+sed 's/^ループが作ったタスクを除いた数: 0 件$/ループが作ったタスクを除いた数: 16 件/' "$test_dir/report-before-loop.md" >"$test_dir/expected.md"
+diff "$test_dir/expected.md" "$test_dir/report.md" || fail "ループが作ったタスクが数えか費用に入りました"
+python3 "$test_dir/loop.py" "$test_dir/world.json" similar
+report "$project" >"$test_dir/report.md" || fail "似たタイトルのタスクがあると報告が出ません"
+grep -qxF "対象の終わったタスク: 9 件" "$test_dir/report.md" || fail "似たタイトルのふつうのタスクを数えていません: $(<"$test_dir/report.md")"
+grep -qxF "ループが作ったタスクを除いた数: 16 件" "$test_dir/report.md" || fail "除いた件数が違います: $(<"$test_dir/report.md")"
+cp "$test_dir/world-before-loop.json" "$test_dir/world.json"
 
 echo "== 分母が 5 件未満なら案を出さない"
 report "$small" >"$test_dir/report.md" || fail "小さいプロジェクトの報告が出ません"
@@ -310,6 +367,10 @@ command("logs", "--project", project, "--watcher", watcher, "--squad", squad,
         "--sweep-agent", sweeper, "--out", str(work / "out"), "--at", "2026-12-10T02:00:00Z")
 (work / "lesson.txt").write_text("手順を飛ばさずに確認する", encoding="utf-8")
 lesson = ["--project", project, "--store", lesson_store, "--watcher", watcher, "--squad", squad]
+(work / "report.md").write_text("掃除の結果の本文", encoding="utf-8")
+(work / "records.tsv").write_text("ずれ\tDEMO-9\tscripts/old.sh\tAGENTS.md\n", encoding="utf-8")
+command("report", "--project", project, "--watcher", watcher, "--sweep-agent", sweeper, "--sweep-id", "DEMO-9",
+        "--text-file", str(work / "report.md"), "--records", str(work / "records.tsv"))
 command("lesson", *lesson, "--role", "claude-implementer", "--evidence", own_task,
         "--text-file", str(work / "lesson.txt"))
 before = contents()
@@ -320,8 +381,8 @@ after = contents()
 assert after == before, {path for path in set(before[1]) | set(after[1]) if before[1].get(path) != after[1].get(path)}
 calls, gh_calls = recorded("calls.jsonl"), recorded("gh-calls.jsonl")
 kinds = {" ".join(call[:2]) for call in calls}
-assert {"issue list", "issue search", "issue create", "issue metadata", "issue assign", "issue status",
-        "issue comment"} <= kinds, sorted(kinds)
+assert {"issue list", "issue search", "issue create", "issue metadata", "issue comment"} <= kinds, sorted(kinds)
+assert not {"issue assign", "issue status"} & kinds, sorted(kinds)
 assert gh_calls, "gh を呼んでいません"
 issues = json.loads((work / "world.json").read_text(encoding="utf-8"))["issues"]
 assert outside(calls, gh_calls, issues) == [], outside(calls, gh_calls, issues)

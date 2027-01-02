@@ -154,14 +154,25 @@ def create_issue(world, args):
     if path is not None and "--allow-external-file" not in args:
         fail("--allow-external-file が要ります", 2)
     description = Path(path).read_text(encoding="utf-8") if path is not None else ""
-    by_agent = description.startswith("改善のループ: 教訓の候補 ")
+    by_agent = description.startswith(("改善のループ: 教訓の候補 ", "改善のループ: 記録 ", "改善のループ: 報告 "))
+    if "--allow-duplicate" not in args and any(
+            issue["title"] == option(args, "--title") and issue["project_id"] == option(args, "--project")
+            and issue["status"] not in ("done", "cancelled") for issue in world["issues"].values()):
+        fail("同じタイトルのタスクがあります", 1)
     issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
              "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
              "created_at": new_time(world), "updated_at": new_time(world),
              "creator_id": world["caller" if by_agent else "watcher"], "creator_type": "agent" if by_agent else "member",
-             "description": description, "assignee_id": None, "description_revision": 0}
+             "description": description, "assignee_id": option(args, "--assignee-id"), "description_revision": 0}
     world["issues"][issue["id"]] = issue
     emit("issue-get", issue)
+    effect = world.get("after_create") if issue["title"].startswith("改善: ") else None
+    if effect == "move":
+        issue["project_id"] = world["moved_to"]
+    elif effect == "lose":
+        del world["issues"][issue["id"]]
+    elif effect == "move-after-get":
+        world.setdefault("move_after_get", {})[issue["id"]] = world["moved_to"]
 
 
 def search_issues(world, args):

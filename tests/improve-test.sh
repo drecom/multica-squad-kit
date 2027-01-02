@@ -353,7 +353,7 @@ broken_case 対応の一覧の識別子 "対応の一覧" pdca-baseline-task-ind
 
 echo "== 写しを集める（logs）"
 logs_dir=$test_dir/logs
-mkdir -p "$logs_dir/bin" "$logs_dir/comments" "$logs_dir/attachments" "$logs_dir/issues"
+mkdir -p "$logs_dir/bin" "$logs_dir/issues"
 cat >"$logs_dir/bin/multica" <<'MOCK'
 #!/bin/bash
 set -euo pipefail
@@ -365,22 +365,10 @@ case "$1 $2" in
 		[[ $# -eq 5 && $4 == --output && $5 == json ]]
 		stub emit-json "$dir/issues/$3.json" issue-get ;;
 	"issue list")
-		[[ $3 == --project && $5 == --status ]]
-		if [[ $7 == --metadata ]]; then
-			[[ $8 == improve_log=true && $9 == --limit && ${10} == 100 && ${11} == --offset && ${13} == --output && ${14} == json ]]
-			page=$dir/issue-list-$6-${12}.json
-		else
-			[[ $7 == --limit && $8 == 100 && $9 == --offset && ${11} == --output && ${12} == json ]]
-			page=$dir/copy-list-$6-${10}.json
-		fi
+		[[ $3 == --project && $5 == --status && $7 == --limit && $8 == 100 && $9 == --offset && ${11} == --output && ${12} == json ]]
+		page=$dir/copy-list-$6-${10}.json
 		[[ -f $page ]] || page=$dir/issue-list-empty.json
 		stub emit-json "$page" issue-list ;;
-	"issue comment")
-		[[ $3 == list && $# -eq 7 && $5 == --full && $6 == --output && $7 == json ]]
-		stub emit-json "$dir/comments/$4.json" comment-list ;;
-	"attachment download")
-		[[ $# -eq 5 && $4 == -o ]]
-		stub download "$dir/attachments/$3" "$5" ;;
 	*) echo "想定していない multica の呼び出し: $*" >&2; exit 2 ;;
 esac
 MOCK
@@ -396,33 +384,13 @@ sweep = [line for line in lines if line.split("\t")[0] in ("出来事", "数え�
 judgment = next(line for line in lines if line.startswith("判定\t"))
 uid = lambda number: f"00000000-0000-4000-8000-{number:012x}"
 project, store, watcher, sweeper, stranger, other = (uid(n) for n in (1, 2, 3, 4, 5, 6))
-task1, task2, task3 = uid(0x11), uid(0x12), uid(0x13)
-files = {
-    "a5": "".join(sweep),
-    "a6": "".join(sweep),
-    "a7": "".join(sweep) + judgment,
-    "a8": sweep[0].rstrip("\n") + "\t" + sweep[1],
-}
-attachment = {name: uid(0xa0 + number) for number, name in enumerate(files, start=1)}
-for name, text in files.items():
-    (work / "attachments" / attachment[name]).write_text(text, encoding="utf-8")
-count = iter(range(1, 100))
-
-
-def comment(author, *named):
-    number = next(count)
-    return {"id": uid(0xc00 + number), "author_id": author, "author_type": "agent",
-            "created_at": f"2026-12-01T00:00:{number:02d}Z",
-            "attachments": [{"id": attachment.get(name, uid(0xb00 + number)), "filename": filename}
-                            for name, filename in named]}
 
 
 def save(path, body):
     (work / path).write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
 
 
-log = "improve-log.tsv"
-copied, listed = {}, {}
+copied, listed, recorded = {}, {}, {}
 
 
 def copy_task(number, first, content, status="done", claimed=None, **changed):
@@ -457,18 +425,40 @@ copy_task(11, 20, lines[1:2], status="backlog")
 listed.setdefault("backlog", []).append({"id": store, "identifier": "STORE-1", "title": "改善のループの記録",
                                          "project_id": project, "created_at": "2026-11-01T00:00:00Z",
                                          "metadata": {"improve_store": True}})
-task = lambda ident, created, owner, flag: {
-    "id": ident, "project_id": owner, "created_at": created, "metadata": {"improve_log": flag}}
+
+
+def record_task(number, sweep_id, first, content, claimed=None, **changed):
+    ident = uid(0x200 + number)
+    last = first + (claimed or len(content)) - 1
+    body = {"id": ident, "identifier": f"REC-{number}",
+            "title": f"改善のループの掃除の記録 {sweep_id} {first}〜{last} 行目", "status": "done",
+            "project_id": project, "creator_id": sweeper, "creator_type": "agent",
+            "created_at": f"2026-12-01T02:00:{number:02d}Z", "description_revision": 0, "metadata": {},
+            "description": fenced("記録", project, "".join(content))}
+    listed.setdefault("done", []).append(
+        {name: body[name] for name in ("id", "identifier", "title", "project_id", "created_at", "metadata")})
+    body.update(changed)
+    save(f"issues/{ident}.json", body)
+    recorded[number] = ident
+
+
+record_task(1, "SWEEP-1", 1, sweep[:3])
+record_task(2, "SWEEP-1", 4, sweep[3:])
+record_task(3, "SWEEP-1", 1, sweep[1:4])
+record_task(4, "SWEEP-2", 1, sweep[:1], creator_id=stranger)
+record_task(5, "SWEEP-2", 1, sweep[:1], creator_type="member")
+record_task(6, "SWEEP-2", 1, sweep[:1], description=fenced("記録", other, sweep[0]))
+record_task(7, "SWEEP-2", 1, sweep[:1], description=fenced("写し", project, sweep[0]))
+record_task(8, "SWEEP-2", 1, sweep[:1], project_id=other)
+record_task(9, "SWEEP-2", 1, sweep[:1], description_revision=1)
+record_task(10, "SWEEP-2", 1, [judgment])
+record_task(11, "SWEEP-2", 1, [sweep[0].rstrip("\n") + "\t" + sweep[1]])
+record_task(12, "SWEEP-3", 3, sweep[:1])
 for status, found in listed.items():
     save(f"copy-list-{status}-0.json", {"issues": found, "has_more": False})
 save("issue-list-empty.json", {"issues": [], "has_more": False})
-save("issue-list-in_review-0.json", {"issues": [task(task1, "2026-12-01T00:00:00Z", project, True)], "has_more": True})
-save("issue-list-in_review-1.json", {"issues": [task(task3, "2026-12-03T00:00:00Z", uid(0x99), True)], "has_more": False})
-save("issue-list-done-0.json", {"issues": [task(task2, "2026-12-02T00:00:00Z", project, True)], "has_more": False})
-save(f"comments/{task1}.json", [comment(sweeper, ("a5", log)), comment(stranger, ("a6", log))])
-save(f"comments/{task2}.json", [comment(sweeper, ("a7", log)), comment(sweeper, ("a8", log))])
-save("ids.json", {"attachments": attachment, "project": project, "store": store, "watcher": watcher,
-                  "sweeper": sweeper, "squad": uid(7), "copies": copied, "tasks": [task1, task2, task3]})
+save("ids.json", {"project": project, "store": store, "watcher": watcher, "sweeper": sweeper, "squad": uid(7),
+                  "copies": copied, "records": recorded})
 PY
 ids=$logs_dir/ids.json
 id() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$ids" "$1"; }
@@ -487,42 +477,40 @@ from pathlib import Path
 
 work, valid = Path(sys.argv[2]), Path(sys.argv[3]).read_text(encoding="utf-8")
 ids = json.loads((work / "ids.json").read_text(encoding="utf-8"))
-attachment = ids["attachments"]
 got = json.loads((work / "logs.json").read_text(encoding="utf-8"))
 sweep_kinds = ("出来事", "数えない", "ずれ", "類の判定", "結果")
 valid_lines = valid.splitlines(keepends=True)
 assert got == json.loads((work / "logs-stored.json").read_text(encoding="utf-8")), got
 assert (work / "out" / "watcher.tsv").read_text(encoding="utf-8") == valid + valid_lines[0] + valid_lines[1]
 assert (work / "out" / "sweep.tsv").read_text(encoding="utf-8") == "".join(
+    line for line in valid_lines if line.split("\t")[0] in sweep_kinds) + next(
     line for line in valid_lines if line.split("\t")[0] in sweep_kinds)
 assert got["watcher"] == {"file": str(work / "out" / "watcher.tsv"), "copies": 4, "rows": 17}, got
-assert got["sweep"] == {"file": str(work / "out" / "sweep.tsv"), "attachments": 1, "rows": 7}, got
+assert got["sweep"] == {"file": str(work / "out" / "sweep.tsv"), "records": 4, "rows": 8}, got
 assert sorted(os.listdir(work / "out")) == ["sweep.tsv", "watcher.tsv"]
 assert all(os.stat(work / "out" / name).st_mode & 0o777 == 0o600 for name in os.listdir(work / "out"))
 copy_skips = {item["task"]: item["reason"] for item in got["skipped"] if set(item) == {"task", "reason"}}
-assert set(copy_skips) == {f"COPY-{number}" for number in range(4, 11)}, got["skipped"]
+assert set(copy_skips) == {f"COPY-{number}" for number in range(4, 11)} | {f"REC-{number}" for number in range(4, 12)}, got["skipped"]
 for number, reason in ((4, "作り手"), (5, "本文が変わっています"), (6, "プロジェクトの ID が違います"),
                        (7, "種類かプロジェクトの ID が違います"), (8, "行数"), (9, "自分のプロジェクトにありません"),
                        (10, "欄が要ります")):
     assert reason in copy_skips[f"COPY-{number}"], (number, copy_skips)
-assert [item for item in got["skipped"] if "lines" in item] == [{"lines": "17〜19 行目", "reason": "写しがありません"}], got
-skipped = {item["attachment"]: item for item in got["skipped"] if "attachment" in item}
-assert set(skipped) == {attachment[name] for name in ("a6", "a7", "a8")}, got["skipped"]
-assert "書き手" in skipped[attachment["a6"]]["reason"]
+for number, reason in ((4, "今の掃除の担当ではありません"), (5, "今の掃除の担当ではありません"),
+                       (6, "プロジェクトの ID が違います"), (7, "種類かプロジェクトの ID が違います"),
+                       (8, "自分のプロジェクトにありません"), (9, "本文が変わっています"), (10, "置けない行の種類"),
+                       (11, "欄が要ります")):
+    assert reason in copy_skips[f"REC-{number}"], (number, copy_skips)
 assert "足りない行" not in json.dumps(got, ensure_ascii=False)
-assert "置けない行の種類" in skipped[attachment["a7"]]["reason"]
-assert "欄が要ります" in skipped[attachment["a8"]]["reason"] and skipped[attachment["a8"]]["task"] == ids["tasks"][1]
+assert [item for item in got["skipped"] if "lines" in item] == [
+    {"lines": "17〜19 行目", "reason": "写しがありません"},
+    {"lines": "1〜2 行目", "reason": "掃除の記録がありません", "sweep": "SWEEP-3"}], got
 calls = [json.loads(line) for line in (work / "calls.jsonl").read_text(encoding="utf-8").splitlines()]
-downloaded = [call[2] for call in calls if call[:2] == ["attachment", "download"]]
-assert downloaded == [attachment[name] for name in ("a5", "a7", "a8")], downloaded
+assert {tuple(call[:2]) for call in calls} == {("issue", "list"), ("issue", "get")}, calls
 statuses = sorted(["backlog", "todo", "in_progress", "in_review", "blocked", "done", "cancelled"])
-for filtered in (True, False):
-    queried = sorted({call[call.index("--status") + 1] for call in calls
-                      if call[:2] == ["issue", "list"] and ("--metadata" in call) is filtered})
-    assert queried == statuses, (filtered, queried)
-assert {call[2] for call in calls if call[:2] == ["issue", "get"]} == set(ids["copies"].values()), calls
-listed = [call[3] for call in calls if call[:3] == ["issue", "comment", "list"]]
-assert listed == [ids["tasks"][0], ids["tasks"][1]], listed
+queried = sorted(call[call.index("--status") + 1] for call in calls if call[:2] == ["issue", "list"])
+assert queried == sorted(statuses * 2), queried
+assert all(call[call.index("--project") + 1] == ids["project"] for call in calls if call[:2] == ["issue", "list"]), calls
+assert {call[2] for call in calls if call[:2] == ["issue", "get"]} == {*ids["copies"].values(), *ids["records"].values()}, calls
 PY
 status=0
 python3 "$improve" logs --project x --store x --watcher x --squad x --sweep-agent x --out "$logs_dir/none" >/dev/null 2>"$test_dir/err" || status=$?
@@ -1366,7 +1354,7 @@ def comment(world, task, author, kind, content, attached=()):
     return uid(0xc000 + number)
 
 
-PHASE6_KEYS = ("judged", "held", "created", "finished", "create_stopped")
+PHASE6_KEYS = ("judged", "held", "created", "finished", "unmarked", "create_stopped")
 PHASE6_KINDS = ("判定", "見送り", "作った", "作りかけ")
 
 
@@ -1383,6 +1371,8 @@ def text_of(rows):
 
 
 COPY_TITLE = "改善のループの記録の写し "
+RECORD_TITLE = "改善のループの掃除の記録 "
+REPORT_TITLE = "改善のループの掃除の報告 "
 
 
 def copies(world, project=uid(1)):
@@ -1392,7 +1382,25 @@ def copies(world, project=uid(1)):
 
 
 def tasks(world):
-    return [task for task in world["issues"].values() if not task["title"].startswith(COPY_TITLE)]
+    return [task for task in world["issues"].values()
+            if not task["title"].startswith((COPY_TITLE, RECORD_TITLE, REPORT_TITLE))]
+
+
+def record_body(text, stated=uid(1)):
+    return f"改善のループ: 記録 {stated}\n\n```\n{text}```\n"
+
+
+def add_record(world, sweep, first, text, creator=uid(10), stated=uid(1), updated="2026-12-01T06:40:00Z",
+               revision=0):
+    world["counter"] += 1
+    number = world["counter"]
+    world["issues"][uid(0xe000 + number)] = {
+        "id": uid(0xe000 + number), "identifier": f"REC-{number}",
+        "title": f"{RECORD_TITLE}{sweep} {first}〜{first + len(text.splitlines()) - 1} 行目", "status": "done",
+        "project_id": uid(1), "metadata": {}, "created_at": updated, "updated_at": updated, "creator_id": creator,
+        "creator_type": "agent", "description": record_body(text, stated), "description_revision": revision,
+        "assignee_id": None}
+    return f"REC-{number}"
 
 
 def copy_body(rows, project=uid(1)):
@@ -1578,7 +1586,7 @@ world["runs"][reviewer].insert(0, {
     "id": uid(0x508), "agent_id": reviewer, "issue_id": uid(0x36), "status": "failed", "created_at": "2026-12-01T05:50:00Z",
     "started_at": "2026-12-01T05:50:00Z", "completed_at": "2026-12-01T06:00:00Z", "squad_id": uid(3)})
 issue(world, 0x40, "SWEEP-1", "done", project, "2026-12-01T06:40:00Z", improve_log=True)
-sweep, day = uid(0x40), "2026-12-01T01:00:00Z"
+day = "2026-12-01T01:00:00Z"
 klass = "指摘の直し方が足りなかった"
 def rows_text(*rows):
     return "".join(improve.format_row(kind, fields) + "\n" for kind, fields in rows)
@@ -1588,10 +1596,17 @@ mismatch = rows_text(("出来事", ("掃除", improve.class_key(klass), klass, "
 by_watcher = rows_text(("出来事", ("監視", improve.class_key(klass), klass, "差し戻し", "review", "指摘が戻った", ids["E"], "DEMO-11", day)))
 outside = rows_text(("数えない", ("掃除", "外の障害", "実行が止まった", ids["E"])))
 by_stranger = rows_text(("出来事", ("掃除", improve.class_key(klass), klass, "人間の訂正と好み", "review", "言った", ids["F"], "DEMO-11", day)))
-log = "improve-log.tsv"
-for text, author in ((valid, sweeper), (mismatch, sweeper), (by_watcher, sweeper), (outside, sweeper),
-                     ("出来事\t足りない\n", sweeper), (by_stranger, stranger)):
-    comment(world, sweep, author, "agent", "掃除の記録", [(attach(world, text), log)])
+records, first = {}, 1
+for name, body, options in (("valid", valid, {}), ("mismatch", mismatch, {}), ("by_watcher", by_watcher, {}),
+                            ("outside", outside, {}), ("broken", "出来事\t足りない\n", {}),
+                            ("by_stranger", by_stranger, {"creator": stranger}),
+                            ("moved_in", by_stranger, {"stated": uid(2)}), ("edited", by_stranger, {"revision": 1})):
+    records[name] = add_record(world, "SWEEP-1", first, body, **options)
+    first += len(body.splitlines())
+again = rows_text(("出来事", ("掃除", improve.class_key(klass), klass, "人間の訂正と好み", "review", "言った", ids["F"], "DEMO-11", day)),
+                  ("数えない", ("掃除", "誤りでない", "確認の質問だった", ids["E"])))
+records["again"] = add_record(world, "SWEEP-1", 1, again, updated="2026-12-01T06:41:00Z")
+ids["records"] = records
 save(world)
 (work / "ids.json").write_text(json.dumps(ids), encoding="utf-8")
 PY
@@ -1619,9 +1634,15 @@ skipped = got.pop("skipped")
 assert without_phase6(got) == {"pass": 2, "from": "2026-12-01T06:00:00Z", "to": "2026-12-01T07:00:00Z", "rebuilt": False, "tasks": 1, "runs": 1,
                "events": 2, "unclassified": 0, "not_counted": 0, "copied": 0, "stopped_hours": None, "classified": 2,
                "ignored": 1}, got
-reasons = sorted(item["reason"] for item in skipped)
-assert len(skipped) == 3 and any("書いたものが 掃除 ではありません" in r for r in reasons) and any("掃除が選べない理由です: 外の障害" in r for r in reasons), skipped
-assert all(set(item) == {"task", "comment", "attachment", "reason"} and item["task"] == uid(0x40) for item in skipped), skipped
+assert all(set(item) == {"task", "reason"} for item in skipped), skipped
+reasons = {item["task"]: item["reason"] for item in skipped}
+records = ids["records"]
+assert len(skipped) == 6 and set(reasons) == {records[name] for name in records if name not in ("valid", "mismatch", "again")}, skipped
+assert "書いたものが 掃除 ではありません" in reasons[records["by_watcher"]], reasons
+assert "掃除が選べない理由です: 外の障害" in reasons[records["outside"]], reasons
+assert "作り手が今の掃除の担当ではありません" in reasons[records["by_stranger"]], reasons
+assert "プロジェクトの ID が違います" in reasons[records["moved_in"]], reasons
+assert "作ったあとに本文が変わっています" in reasons[records["edited"]], reasons
 unclassified = {fields[2] for kind, fields in rows if kind == "未分類"}
 swept = {fields[6] if kind == "出来事" else fields[3] for kind, fields in rows if fields[0] == "掃除"}
 assert unclassified - swept == {ids["E"], ids["F"]}, (unclassified, swept)
@@ -1654,7 +1675,7 @@ got, rows = out("pass2-again.json"), log()
 before = improve.read_log(work / "after-pass2.tsv")
 assert rows == before[:-1] + [("範囲", ("2", "2026-12-01T06:00:00Z", "2026-12-01T07:00:00Z", "0", "0"))], rows[len(before) - 1:]
 assert (got["tasks"], got["runs"], got["events"], got["unclassified"], got["classified"], got["ignored"]) == (0, 0, 0, 0, 0, 0), got
-assert len(got["skipped"]) == 3, got
+assert len(got["skipped"]) == 6, got
 seen = sources(rows)
 assert len(seen) == len(set(seen)) and len(rows) == len(before), seen
 PY
@@ -2289,7 +2310,7 @@ S, H = names["S"][1], names["H"][1]
 day = "2026-12-05T00:00:00Z"
 text = text_of([ev("掃除", names["S"][0], "指摘", "s1", "DEMO-2", day), ev("掃除", names["S"][0], "指摘", "s2", "DEMO-3", day),
                 ("結果", ("掃除", H, "DEMO-7", "0.2500", "4", "0.2500", "4", "外れ", ""))])
-comment(world, uid(0x41), uid(10), "agent", "掃除の記録", [(attach(world, text), LOG)])
+add_record(world, "SWEEP-1", 1, text, updated="2026-12-09T01:45:00Z")
 save(world)
 PY
 pass_at 2026-12-09T02:00:00Z p2
@@ -2313,7 +2334,7 @@ assert tried == {M: ("2", "作る", "なし"), H: ("2", "作る", "DEMO-7"), S: 
 assert not any(fields[1] == O for kind, fields in rows if kind == "判定"), "開いたタスクのある類は変わりません"
 for identifier, key in zip(got["created"], order):
     task = created_task(world, identifier)
-    assert task["metadata"] == {"improve_class": key, "improve_auto": True, "repository": world["repository"]}, task["metadata"]
+    assert task["metadata"] == {"improve_class": key, "improve_auto": True}, task["metadata"]
     assert task["status"] == "todo" and task["assignee_id"] == uid(3) and task["project_id"] == uid(1), task
     name = next(value[0] for value in names.values() if value[1] == key)
     assert task["title"] == improve.IMPROVE_PREFIX + name, task["title"]
@@ -2415,6 +2436,7 @@ improve.append_rows(work / "state" / LOG, [ev("監視", names["N"][0], "指摘",
                                           ev("監視", names["N"][0], "指摘", "n2", "DEMO-11", "2026-12-09T04:31:00Z")])
 mark("before-p5")
 (work / "count-p5").write_text(str(len(tasks(world))), encoding="utf-8")
+(work / "calls-p5").write_text(str(len(recorded_calls())), encoding="utf-8")
 PY
 pass_at 2026-12-09T05:00:00Z p5
 python3 - "$create_dir" <<'PY'
@@ -2430,30 +2452,24 @@ made = by_title(world, names["N"][0])
 assert got["created"] == [] and got["finished"] == [] and "metadata" in got["create_stopped"], got
 assert len(made) == 1 and len(tasks(world)) == int((work / "count-p5").read_text(encoding="utf-8")) + 1
 task = made[0]
-assert task["status"] == "backlog" and task["assignee_id"] is None and task["metadata"] == {"improve_class": N}, task
+assert task["status"] == "todo" and task["assignee_id"] == uid(3) and task["metadata"] == {"improve_class": N}, task
 rows = new_rows(marked_at("before-p5"))
 assert [fields[1:] for kind, fields in rows if kind == "作りかけ"] == [(N, task["identifier"])], rows
 assert not any(kind == "作った" for kind, _ in rows)
-world["fail"] = ["status"]
+made_calls = recorded_calls()[int((work / "calls-p5").read_text(encoding="utf-8")):]
+create, = [call for call in made_calls if call[:2] == ["issue", "create"] and call[call.index("--title") + 1] == task["title"]]
+assert create[create.index("--status") + 1] == "todo" and create[create.index("--assignee-id") + 1] == uid(3), create
+assert not any(call[:2] in (["issue", "assign"], ["issue", "status"]) for call in made_calls), made_calls
+assert [call[call.index("--key") + 1] for call in made_calls if call[:3] == ["issue", "metadata", "set"]][-2:] == [
+    "improve_class", "improve_auto"], made_calls
+world["fail"] = []
+world["issues"][task["id"]]["metadata"]["repository"] = "drecom/leader-choice"
 save(world)
 mark("before-p6")
 (work / "count-p6").write_text(str(len(tasks(world))), encoding="utf-8")
+(work / "calls-p6").write_text(str(len(recorded_calls())), encoding="utf-8")
 PY
 pass_at 2026-12-09T06:00:00Z p6
-python3 - "$create_dir" <<'PY'
-import sys
-
-sys.path.insert(0, sys.argv[1])
-from helpers import *
-
-got, world = out("p6.json"), load()
-task = by_title(world, klass()["N"][0])[0]
-assert got["created"] == [] and got["finished"] == [] and "status" in got["create_stopped"], got
-assert task["status"] == "backlog" and task["assignee_id"] == uid(3), task
-world["fail"] = []
-save(world)
-PY
-pass_at 2026-12-09T06:10:00Z p6
 python3 - "$create_dir" <<'PY'
 import sys
 from pathlib import Path
@@ -2465,12 +2481,17 @@ got, names, world = out("p6.json"), klass(), load()
 N = names["N"][1]
 task = by_title(world, names["N"][0])[0]
 assert got["created"] == [] and got["finished"] == [task["identifier"]] and got["create_stopped"] is None, got
+assert got["unmarked"] == [], got
 assert len(tasks(world)) == int((work / "count-p6").read_text(encoding="utf-8")), "同じ類のタスクを新しく作ってはいけません"
-assert task["metadata"] == {"improve_class": N, "improve_auto": True, "repository": world["repository"]}, task["metadata"]
+assert task["metadata"] == {"improve_class": N, "improve_auto": True, "repository": "drecom/leader-choice"}, task["metadata"]
 assert task["status"] == "todo" and task["assignee_id"] == uid(3), task
 rows = new_rows(marked_at("before-p6"))
 assert [fields[1:] for kind, fields in rows if kind == "作った"] == [(N, task["identifier"])], rows
-assert not any(kind == "判定" and fields[1] == N for kind, fields in rows), "結論が変わらなければ判定の行を足しません"
+assert [fields[3] for kind, fields in rows if kind == "判定" and fields[1] == N] == ["作らない:開いたタスク " + task["identifier"]], rows
+made_calls = recorded_calls()[int((work / "calls-p6").read_text(encoding="utf-8")):]
+changes = [call for call in writes(made_calls) if call[:2] != ["issue", "create"]]
+assert [call[:4] for call in changes] == [["issue", "metadata", "set", task["id"]]], changes
+assert changes[0][changes[0].index("--key") + 1] == "improve_auto", changes
 mark("before-p7")
 PY
 pass_at 2026-12-09T07:00:00Z p7
@@ -2484,8 +2505,7 @@ from helpers import *
 got, names, world = out("p7.json"), klass(), load()
 assert got["created"] == [] and got["finished"] == [] and len(tasks(world)) == int((work / "count-p6").read_text(encoding="utf-8"))
 rows = new_rows(marked_at("before-p7"))
-assert [fields[3] for kind, fields in rows if kind == "判定" and fields[1] == names["N"][1]] == [
-    "作らない:開いたタスク " + by_title(world, names["N"][0])[0]["identifier"]], rows
+assert not any(kind == "判定" and fields[1] == names["N"][1] for kind, fields in rows), "結論が変わらなければ判定の行を足しません"
 assert sum(kind == "作った" for kind, _ in log("state")) == 5, "作った行は類ごとに 1 行です"
 PY
 
@@ -2500,6 +2520,10 @@ from helpers import *
 world, names = load(), klass()
 next(task for task in world["issues"].values() if task["metadata"].get("improve_class") == names["M"][1]
      and task["status"] == "todo").update(status="done", updated_at="2026-12-09T07:05:00Z")
+issue(world, 0x7a, "DEMO-30", "done", uid(1), "2026-11-20T00:00:00Z", improve_class=improve.class_key("確認の順番を入れ違えた"))
+comment(world, uid(0x7a), uid(4), "agent", "前の対策 https://github.com/drecom/other-repository/pull/40")
+world["repositories"] = [world["repository"], "drecom/other-repository"]
+world["pulls"].append({"repository": "drecom/other-repository", "number": 40, "title": "別のリポジトリの変更", "state": "OPEN"})
 save(world)
 improve.append_rows(work / "state" / LOG, [ev("監視", "確認の順番を入れ違えた", "指摘", "p1", "DEMO-12", "2026-12-09T07:06:00Z"),
                                           ev("監視", "確認の順番を入れ違えた", "指摘", "p2", "DEMO-13", "2026-12-09T07:07:00Z")])
@@ -2518,6 +2542,10 @@ task = created_task(world, got["created"][0])
 key = improve.class_key("確認の順番を入れ違えた")
 assert task["metadata"] == {"improve_class": key, "improve_auto": True}, task["metadata"]
 assert task["status"] == "todo" and task["assignee_id"] == uid(3), task
+body = task["description"]
+assert "- 出どころのタスク DEMO-12" in body and "- 出どころのタスク DEMO-13" in body, body
+assert "- 閉じた改善のタスク DEMO-30（done、PR drecom/other-repository#40）" in body, body
+assert "- PR drecom/other-repository#40（OPEN）別のリポジトリの変更" in body, body
 PY
 
 echo "-- recall: 前の試みの候補（4-4）"
@@ -2638,8 +2666,8 @@ for path in ("scripts/old.sh", "scripts/older.sh"):
     rows.append(("ずれ", ("SWEEP-2", path, "AGENTS.md")))
     rows.append(ev("掃除", improve.DRIFT_CLASS, improve.DRIFT_KIND, improve.drift_source(path, "AGENTS.md"),
                    "SWEEP-2", "2026-12-10T00:20:00Z", group="検証"))
-for writer, data in ((uid(7), rows), (uid(10), rows), (uid(10), rows)):
-    comment(world, uid(0x42), writer, "agent", "掃除の記録", [(attach(world, text_of(data)), LOG)])
+for writer in (uid(7), uid(10), uid(10)):
+    add_record(world, "SWEEP-2", 1, text_of(rows), creator=writer, updated="2026-12-10T00:20:00Z")
 save(world)
 PY
 usage_is '{"claude":{"week":{"used_percent":10},"session":{"used_percent":3}},"codex":{"week":{"used_percent":5}}}'
@@ -2656,6 +2684,235 @@ assert task["identifier"] in out("drift-create.json")["created"] and task["statu
 assert task["identifier"] not in out("drift-again.json")["created"]
 events = [fields for kind, fields in log() if kind == "出来事" and fields[3] == improve.DRIFT_KIND]
 assert len(events) == 2 and {fields[7] for fields in events} == {"SWEEP-2"}, events
+PY
+
+echo "-- 改善のタスク: マークを書く前に移る・読めないときは書かない、確認のあとに移っても担当と状態は変わらない（5-10）"
+for effect in move lose move-after-get; do
+	python3 - "$create_dir" "$effect" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+effect = sys.argv[2]
+world = load()
+for task in world["issues"].values():
+    if task["metadata"].get("improve_auto") is True:
+        task["status"], task["updated_at"] = "done", "2026-12-10T00:45:00Z"
+world.update(after_create=effect, moved_to=uid(2), move_after_get={}, fail=[])
+save(world)
+hour = {"move": 1, "lose": 2, "move-after-get": 3}[effect]
+improve.write_copy(work / "state" / LOG, [("範囲", ("1", "2026-12-10T00:50:00Z", f"2026-12-10T0{hour}:00:00Z", "0", "0")),
+                                          ev("監視", f"移る見本 {effect}", "指摘", f"{effect}-1", "DEMO-12", f"2026-12-10T0{hour}:01:00Z"),
+                                          ev("監視", f"移る見本 {effect}", "指摘", f"{effect}-2", "DEMO-13", f"2026-12-10T0{hour}:02:00Z")])
+(work / "calls-move").write_text(str(len(recorded_calls())), encoding="utf-8")
+PY
+	case $effect in move) at=01 ;; lose) at=02 ;; *) at=03 ;; esac
+	pass_at "2026-12-10T$at:10:00Z" moved
+	python3 - "$create_dir" "$effect" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+effect = sys.argv[2]
+got, world = out("moved.json"), load()
+made_calls = recorded_calls()[int((work / "calls-move").read_text(encoding="utf-8")):]
+assert got["created"] == [] and got["create_stopped"], (effect, got)
+assert not any(call[:2] in (["issue", "assign"], ["issue", "status"]) for call in made_calls), made_calls
+marks = [call[call.index("--key") + 1] for call in made_calls if call[:3] == ["issue", "metadata", "set"]]
+found = by_title(world, f"移る見本 {effect}")
+if effect == "lose":
+    assert marks == [] and found == [], (marks, found)
+else:
+    task, = found
+    assert task["project_id"] == uid(2) and task["status"] == "todo" and task["assignee_id"] == uid(3), task
+    assert marks == ([] if effect == "move" else ["improve_class"]), (effect, marks)
+    assert "自分のプロジェクトにありません" in got["create_stopped"], got
+world["after_create"] = None
+save(world)
+PY
+done
+
+echo "-- マークのない前の作りかけ: 数えて識別子を出し、何も書かない（5-10）"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+world = load()
+for task in world["issues"].values():
+    if task["metadata"].get("improve_auto") is True:
+        task["status"], task["updated_at"] = "done", "2026-12-10T03:30:00Z"
+world["move_after_get"] = {}
+for number, name, status, head, metadata in (
+        (0x61, "マークのない作りかけ", "todo", "", {}),
+        (0x62, "止まった作りかけ", "backlog", "", {"improve_class": improve.class_key("止まった作りかけ"), "improve_auto": True}),
+        (0x63, "移ってきた作りかけ", "todo", f"改善のループ: 改善のタスク {uid(2)}\n\n", {})):
+    issue(world, number, f"OLD-{number}", status, uid(1), "2026-12-10T03:30:00Z", **metadata)
+    world["issues"][uid(number)].update(title=improve.IMPROVE_PREFIX + name + ("（前のタイトル）" if "改善のループ" in head else ""),
+                                        description=f"{head}類: {name}\n類のキー: {improve.class_key(name)}\n")
+save(world)
+rows = [("範囲", ("1", "2026-12-10T03:10:00Z", "2026-12-10T04:00:00Z", "0", "0"))]
+for number, name in enumerate(("マークのない作りかけ", "止まった作りかけ", "移ってきた作りかけ")):
+    rows += [ev("監視", name, "指摘", f"u{number}-{turn}", f"DEMO-{turn}", f"2026-12-10T04:0{turn}:00Z") for turn in (1, 2)]
+improve.write_copy(work / "state" / LOG, rows)
+(work / "calls-unmarked").write_text(str(len(recorded_calls())), encoding="utf-8")
+(work / "before-unmarked").write_text(json.dumps([world["issues"][uid(number)] for number in (0x61, 0x62, 0x63)]), encoding="utf-8")
+PY
+pass_at 2026-12-10T04:10:00Z unmarked
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, world = out("unmarked.json"), load()
+assert got["unmarked"] == ["OLD-97", "OLD-98"] and got["finished"] == [], got
+task, = [created_task(world, identifier) for identifier in got["created"]]
+assert task["title"] == improve.IMPROVE_PREFIX + "移ってきた作りかけ", task["title"]
+assert [world["issues"][uid(number)] for number in (0x61, 0x62, 0x63)] == out("before-unmarked")
+made_calls = recorded_calls()[int((work / "calls-unmarked").read_text(encoding="utf-8")):]
+assert not any(uid(number) in call for number in (0x61, 0x62, 0x63) for call in writes(made_calls)), made_calls
+rows = improve.read_log(work / "state" / LOG)
+rows += [ev("監視", "上限の見本", "指摘", f"limit-{turn}", f"DEMO-{turn}", f"2026-12-10T04:1{turn}:00Z") for turn in (1, 2)]
+improve.write_copy(work / "state" / LOG, rows)
+PY
+pass_at 2026-12-10T04:20:00Z limit
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got = out("limit.json")
+assert got["created"] == [] and got["unmarked"] == ["OLD-97", "OLD-98"], got
+key = improve.class_key("上限の見本")
+assert [fields[3] for kind, fields in log("state") if kind == "判定" and fields[1] == key] == ["作らない:上限"]
+PY
+
+echo "-- 掃除の記録と報告: 自分のプロジェクトの完了のタスクにし、既存のタスクに書かない（5-6、5-9）"
+report_args=(--project "$project" --watcher "$(uid 9)" --sweep-agent "$sweeper" --sweep-id SWEEP-9
+	--text-file "$create_dir/report.md" --records "$create_dir/records.tsv")
+run_report() {
+	env PATH="$create_dir/bin:$PATH" python3 "$improve" report "${report_args[@]}"
+}
+printf '## 掃除の結果\n\n本文の見本\n' >"$create_dir/report.md"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+world = load()
+world["caller"] = uid(10)
+save(world)
+rows = [("ずれ", ("SWEEP-9", f"scripts/{name}.sh", "AGENTS.md")) for name in ("one", "two")]
+(work / "records.tsv").write_text(text_of(rows), encoding="utf-8")
+(work / "calls-report").write_text(str(len(recorded_calls())), encoding="utf-8")
+(work / "before-report").write_text(json.dumps(world["issues"]), encoding="utf-8")
+PY
+run_report >"$create_dir/report1.json"
+run_report >"$create_dir/report2.json"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, again, world = out("report1.json"), out("report2.json"), load()
+assert again == got, (got, again)
+assert all(world["issues"][key] == value for key, value in out("before-report").items()), "既存のタスクは変えません"
+made_calls = recorded_calls()[int((work / "calls-report").read_text(encoding="utf-8")):]
+changes = writes(made_calls)
+assert [call[:2] for call in changes] == [["issue", "create"]] * 2, changes
+assert all(call[call.index("--project") + 1] == uid(1) for call in changes), changes
+assert all(call[call.index("--status") + 1] == "done" and "--assignee-id" not in call for call in changes), changes
+report = world["issues"][got["report"]["id"]]
+assert report["title"] == REPORT_TITLE + "SWEEP-9", report["title"]
+assert report["description"] == (
+    f"改善のループ: 報告 {uid(1)}\n\n## 掃除の結果\n\n本文の見本\n\n"
+    "### 始めるか閉じるかを人間が決める改善のタスク\n\nマークがないので監視は始めない: OLD-97、OLD-98\n"), report["description"]
+record, = [task for task in world["issues"].values() if task["identifier"] in got["records"]]
+assert record["title"] == RECORD_TITLE + "SWEEP-9 1〜2 行目", record["title"]
+assert record["description"] == record_body((work / "records.tsv").read_text(encoding="utf-8")), record["description"]
+(work / "calls-report").write_text(str(len(recorded_calls())), encoding="utf-8")
+rows = [("ずれ", ("SWEEP-9", f"scripts/{name}.sh", "AGENTS.md")) for name in ("one", "two", "three")]
+(work / "records.tsv").write_text(text_of(rows), encoding="utf-8")
+PY
+run_report >"$create_dir/report3.json"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, first, world = out("report3.json"), out("report1.json"), load()
+assert got["report"] == first["report"] and got["records"][:1] == first["records"] and len(got["records"]) == 2, got
+made_calls = writes(recorded_calls()[int((work / "calls-report").read_text(encoding="utf-8")):])
+assert [call[call.index("--title") + 1] for call in made_calls] == [RECORD_TITLE + "SWEEP-9 3〜3 行目"], made_calls
+(work / "records.tsv").write_text(text_of([("ずれ", ("SWEEP-9", "scripts/other.sh", "AGENTS.md"))]), encoding="utf-8")
+PY
+expect_error "前の実行の記録と違う" "掃除の記録が手元の記録と違います" run_report
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+world, got = load(), out("report3.json")
+rows = [("ずれ", ("SWEEP-9", f"scripts/{name}.sh", "AGENTS.md")) for name in ("one", "two", "three")]
+(work / "records.tsv").write_text(text_of(rows), encoding="utf-8")
+for identifier in got["records"]:
+    next(task for task in world["issues"].values() if task["identifier"] == identifier)["project_id"] = uid(2)
+world["issues"][got["report"]["id"]]["project_id"] = uid(2)
+save(world)
+(work / "calls-report").write_text(str(len(recorded_calls())), encoding="utf-8")
+(work / "before-report").write_text(json.dumps(world["issues"]), encoding="utf-8")
+PY
+run_report >"$create_dir/report4.json"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got, moved, world = out("report4.json"), out("report3.json"), load()
+assert got["report"]["id"] != moved["report"]["id"] and not set(got["records"]) & set(moved["records"]), got
+assert all(world["issues"][key] == value for key, value in out("before-report").items()), "移ったタスクは変えません"
+made_calls = writes(recorded_calls()[int((work / "calls-report").read_text(encoding="utf-8")):])
+assert [call[:2] for call in made_calls] == [["issue", "create"]] * 2, made_calls
+assert all(call[call.index("--project") + 1] == uid(1) for call in made_calls), made_calls
+report = world["issues"][got["report"]["id"]]
+report["description"] = report["description"].replace(f"改善のループ: 報告 {uid(1)}", f"改善のループ: 報告 {uid(2)}")
+save(world)
+(work / "report-rewritten").write_text(report["id"], encoding="utf-8")
+PY
+run_report >"$create_dir/report5.json"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got = out("report5.json")
+assert got["report"]["id"] != (work / "report-rewritten").read_text(encoding="utf-8"), "別のプロジェクトの報告は使いません"
+assert got["records"] == out("report4.json")["records"], got
+world = load()
+world["issues"][got["report"]["id"]]["description_revision"] = 1
+save(world)
+(work / "report-edited").write_text(got["report"]["id"], encoding="utf-8")
+PY
+run_report >"$create_dir/report6.json"
+python3 - "$create_dir" <<'PY'
+import sys
+
+sys.path.insert(0, sys.argv[1])
+from helpers import *
+
+got = out("report6.json")
+assert got["report"]["id"] != (work / "report-edited").read_text(encoding="utf-8"), "本文が変わった報告は使いません"
 PY
 export IMPROVE_TEST_DIR=$watch_dir
 

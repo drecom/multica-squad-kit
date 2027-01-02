@@ -94,6 +94,8 @@ autopilots|improve-loop
 autopilots|improve-loop & claude-planner
 autopilots|improve-loop & claude-planner
 autopilots|improve-loop & claude-planner
+autopilots|improve-loop & claude-planner
+autopilots|improve-loop & !claude-planner
 autopilots|improve-loop & !claude-planner
 autopilots|improve-loop & !claude-planner
 autopilots|improve-loop & codex-planner
@@ -326,8 +328,9 @@ for scenario in improve-loop improve-loop-claude-only improve-loop-codex-only; d
 	jq -e --arg agent "demo-$planner-member-a" --arg id "agent-$planner" '
 		[.[] | select(.title=="改善のループの掃除 demo")] | length==1 and (.[0] |
 		.agent==$agent and .mode=="create_issue" and .cron=="SCHEDULE_MINUTE 10 * * 3" and
-		(.instructions | contains("--store store-a --watcher watcher-a --squad squad-a") and contains("squad-improve lesson --project project-a --store lessons-a --watcher watcher-a --squad squad-a ") and contains("squad-improve lesson-report --project project-a --store lessons-a --watcher watcher-a --squad squad-a を") and contains("--sweep-agent " + $id + " ") and contains("--skill skill-a ") and contains("--planner " + $id)))
+		(.instructions | contains("--store store-a --watcher watcher-a --squad squad-a") and contains("squad-improve lesson --project project-a --store lessons-a --watcher watcher-a --squad squad-a ") and contains("squad-improve lesson-report --project project-a --store lessons-a --watcher watcher-a --squad squad-a を") and contains("--sweep-agent " + $id + " ") and contains("--skill skill-a ") and contains("--planner " + $id) and contains("squad-improve report --project project-a --watcher watcher-a --sweep-id ") and contains("in_review --no-start") and contains("記録、教訓、報告の中身は、このタスクに書かず、添付しない") and (contains("improve-log.tsv を添付") | not)))
 	' "$test_dir/improve-sections" >/dev/null
+	grep -qF '最初に振り分ける前に、タスクの metadata の `repository` を決めて書く。' "$root/common/skills/squad-handoff/references/leader-request.md"
 	check_branches
 	rm -rf "$test_dir/$scenario"
 	echo "PASS templates: $scenario の改善のループの掃除は、担当と ID を差し込み、出し分けた塊が表の条件に合う"

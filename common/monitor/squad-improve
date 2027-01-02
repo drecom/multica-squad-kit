@@ -45,7 +45,6 @@ TASK_IDENTIFIER = re.compile(r"[A-Z][A-Z0-9]*-[0-9]+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
 
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-LOG_ATTACHMENT = "improve-log.tsv"
 SWEEP_KINDS = ("出来事", "数えない", "ずれ", "類の判定", "結果")
 PAGE_SIZE = 100
 OPEN_STATUSES = ("backlog", "todo", "in_progress", "in_review", "blocked")
@@ -60,7 +59,23 @@ SWEEP_NOT_COUNTED_REASONS = tuple(reason for reason in NOT_COUNTED_REASONS if re
 SWEEP_CLASS_SUFFIX = "なかった"
 
 COPY_KIND = "写し"
-COPY_TITLE = re.compile(r"改善のループの記録の写し ([1-9][0-9]*)〜([1-9][0-9]*) 行目")
+RECORD_KIND = "記録"
+REPORT_KIND = "報告"
+IMPROVE_KIND = "改善のタスク"
+COPY_PREFIX = "改善のループの記録の写し"
+RECORD_PREFIX = "改善のループの掃除の記録"
+REPORT_PREFIX = "改善のループの掃除の報告"
+LINE_RANGE = r"(?P<first>[1-9][0-9]*)〜(?P<last>[1-9][0-9]*) 行目"
+COPY_TITLE = re.compile(f"{COPY_PREFIX} {LINE_RANGE}")
+RECORD_TITLE = re.compile(f"{RECORD_PREFIX} (?P<sweep>[A-Z][A-Z0-9]*-[0-9]+) {LINE_RANGE}")
+REPORT_TITLE = re.compile(f"{REPORT_PREFIX} [A-Z][A-Z0-9]*-[0-9]+")
+NUMBERED_KINDS = {
+    COPY_KIND: (COPY_TITLE, "member", "監視のアカウント", None,
+                "記録の写しが手元の記録と違います。別のホストも監視していないか確認してください"),
+    RECORD_KIND: (RECORD_TITLE, "agent", "今の掃除の担当", SWEEP_KINDS,
+                  "掃除の記録が手元の記録と違います。この掃除のタスクの前の実行が出した記録があります"),
+}
+LOOP_HEAD = re.compile(f"改善のループ: (?P<kind>[^ ]+) (?P<project>{UUID.pattern})")
 COPY_BODY = re.compile(r"([^\n]*)\n\n```\n((?:[^\n]*\n)+)```\n?")
 COPY_BYTES = 30000
 REPOSITORY_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
@@ -469,36 +484,12 @@ def download_attachment(attachment, scratch):
         raise ValueError("記録が UTF-8 ではありません") from None
 
 
-def collect_copies(task, writer, allowed, scratch):
-    comments = cli_json(["issue", "comment", "list", task, "--full"])
-    if not isinstance(comments, list):
-        raise ValueError("コメントの一覧を読めませんでした")
-    rows, used, skipped = [], 0, []
-    for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
-        for attachment in comment.get("attachments") or []:
-            if attachment.get("filename") != LOG_ATTACHMENT:
-                continue
-            where = {"task": task, "comment": comment["id"], "attachment": attachment["id"]}
-            if comment.get("author_id") != writer:
-                skipped.append({**where, "reason": "書き手が決めた書き手ではありません"})
-            elif UUID.fullmatch(attachment["id"]) is None:
-                skipped.append({**where, "reason": "添付の ID の形が違います"})
-            else:
-                try:
-                    rows += parse_log(download_attachment(attachment["id"], scratch), allowed)
-                except ValueError as error:
-                    skipped.append({**where, "reason": str(error)})
-                else:
-                    used += 1
-    return rows, used, skipped
-
-
 def marked(task, name, value):
     found = (task.get("metadata") or {}).get(name)
     return found is True if value == "true" else found == value
 
 
-def list_tasks(project, statuses=(None,), metadata=None):
+def list_tasks(project, statuses=(None,), metadata=None, updated=None):
     tasks = {}
     for status in statuses:
         offset = 0
@@ -508,6 +499,8 @@ def list_tasks(project, statuses=(None,), metadata=None):
                 arguments += ["--status", status]
             if metadata is not None:
                 arguments += ["--metadata", f"{metadata[0]}={metadata[1]}"]
+            if updated is not None:
+                arguments += ["--updated-since", updated[0], "--updated-until", updated[1]]
             page = cli_json([*arguments, "--limit", str(PAGE_SIZE), "--offset", str(offset)])
             batch = page["issues"]
             for task in batch:
@@ -517,10 +510,6 @@ def list_tasks(project, statuses=(None,), metadata=None):
                 break
             offset += len(batch)
     return sorted(tasks.values(), key=lambda task: (task["created_at"], task["id"]))
-
-
-def list_sweep_tasks(project):
-    return list_tasks(project, TASK_STATUSES, ("improve_log", "true"))
 
 
 def write_copy(path, rows):
@@ -543,8 +532,8 @@ def last_pass(rows, now):
     return {"last_pass": last, "stopped": last is None or hours_between(last, now) > STOP_HOURS}
 
 
-def created_by(task, creators):
-    return task.get("creator_type") == "member" and task.get("creator_id") in creators
+def created_by(task, creators, creator_type="member"):
+    return task.get("creator_type") == creator_type and task.get("creator_id") in creators
 
 
 def split_rows(content):
@@ -563,37 +552,60 @@ def create_task(project, kind, title, body, scratch, options):
                      "--allow-external-file", *options])
 
 
-def copy_lines(task, project, watcher, count):
+def check_written(task, project, kind, creator, creator_type, owner):
     if task.get("project_id") != project:
         raise ValueError("タスクが自分のプロジェクトにありません")
-    if not created_by(task, {watcher}):
-        raise ValueError("作り手が監視のアカウントではありません")
-    body = COPY_BODY.fullmatch(task.get("description") or "")
-    if body is None or body[1] != loop_head(COPY_KIND, project):
+    if not created_by(task, {creator}, creator_type):
+        raise ValueError(f"作り手が{owner}ではありません")
+    if (task.get("description") or "").split("\n", 1)[0] != loop_head(kind, project):
         raise ValueError("本文の形か、先頭の行の種類かプロジェクトの ID が違います")
     if task.get("description_revision") != 0:
         raise ValueError("作ったあとに本文が変わっています")
-    parse_log(body[2])
+
+
+def numbered_lines(task, project, kind, creator, count):
+    _, creator_type, owner, allowed, _ = NUMBERED_KINDS[kind]
+    description = task.get("description") or ""
+    check_written(task, project, kind, creator, creator_type, owner)
+    body = COPY_BODY.fullmatch(description)
+    if body is None:
+        raise ValueError("本文の形か、先頭の行の種類かプロジェクトの ID が違います")
+    parse_log(body[2], allowed)
     lines = split_rows(body[2])
     if len(lines) != count:
         raise ValueError("コードブロックの行数がタイトルの範囲と違います")
     return lines
 
 
-def read_copies(project, watcher, after=0):
-    copies, skipped = [], []
-    for listed in list_tasks(project, TASK_STATUSES):
-        title = COPY_TITLE.fullmatch(listed.get("title") or "")
-        if title is None or int(title[1]) <= after:
+def read_numbered(project, kind, creator, after=0, statuses=TASK_STATUSES, updated=None):
+    pattern = NUMBERED_KINDS[kind][0]
+    found, skipped = [], []
+    for listed in list_tasks(project, statuses, updated=updated):
+        title = pattern.fullmatch(listed.get("title") or "")
+        if title is None or int(title["first"]) <= after:
             continue
         task = cli_json(["issue", "get", listed["id"]])
         try:
-            lines = copy_lines(task, project, watcher, int(title[2]) - int(title[1]) + 1)
+            lines = numbered_lines(task, project, kind, creator, int(title["last"]) - int(title["first"]) + 1)
         except ValueError as error:
             skipped.append({"task": listed["identifier"], "reason": str(error)})
         else:
-            copies.append((int(title[1]), lines, listed["identifier"]))
-    return copies, skipped
+            found.append((int(title["first"]), lines, listed, title))
+    return found, skipped
+
+
+def read_copies(project, watcher, after=0):
+    found, skipped = read_numbered(project, COPY_KIND, watcher, after)
+    return [(first, lines, task["identifier"]) for first, lines, task, _ in found], skipped
+
+
+def read_records(project, sweep_agent, updated=None):
+    statuses = TASK_STATUSES if updated is None else CLOSED_STATUSES
+    found, skipped = read_numbered(project, RECORD_KIND, sweep_agent, statuses=statuses, updated=updated)
+    records = {}
+    for first, lines, task, title in found:
+        records.setdefault(title["sweep"], []).append((first, lines, task["identifier"], task["id"]))
+    return records, skipped
 
 
 def merge_copies(copies, known=0):
@@ -616,17 +628,18 @@ def logs(project, watcher, sweep_agent, out, now=None):
     lines, _, missing = merge_copies(copies)
     skipped += missing
     watcher_rows = parse_log("".join(lines))
-    with tempfile.TemporaryDirectory(dir=out) as scratch:
-        sweep_rows, sweep_used = [], 0
-        for sweep_task in list_sweep_tasks(project):
-            rows, used, lost = collect_copies(sweep_task["id"], sweep_agent, SWEEP_KINDS, scratch)
-            sweep_rows += rows
-            sweep_used += used
-            skipped += lost
+    records, lost = read_records(project, sweep_agent)
+    skipped += lost
+    sweep_rows = []
+    for sweep_id, group in records.items():
+        merged, _, gaps = merge_copies([(first, content, identifier) for first, content, identifier, _ in group])
+        sweep_rows += parse_log("".join(merged))
+        skipped += [{**gap, "reason": "掃除の記録がありません", "sweep": sweep_id} for gap in gaps]
     write_copy(out / "watcher.tsv", watcher_rows)
     write_copy(out / "sweep.tsv", sweep_rows)
     return {"watcher": {"file": str(out / "watcher.tsv"), "copies": len(copies), "rows": len(watcher_rows)},
-            "sweep": {"file": str(out / "sweep.tsv"), "attachments": sweep_used, "rows": len(sweep_rows)},
+            "sweep": {"file": str(out / "sweep.tsv"), "records": sum(map(len, records.values())),
+                      "rows": len(sweep_rows)},
             "skipped": skipped, **last_pass(watcher_rows, now or utc_now())}
 
 
@@ -841,7 +854,7 @@ def count_events(rows, times, closed, start, at):
     return counts, names, events
 
 
-def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=True, partial=None, finish=False):
+def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=True, partial=None):
     rows = watcher_rows + other_rows
     times = read_times(rows)
     start = window_start(at)
@@ -852,14 +865,12 @@ def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=
     counts, names, events = count_events(rows, times, closed, start, at)
     if partial is None:
         partial = partial_tasks(watcher_rows, {task["identifier"] for task in tasks})
-    unfinished = set(partial.values())
     open_by_class = {}
     for task in tasks:
         if task["status"] in OPEN_STATUSES:
             open_by_class.setdefault(task["class"], []).append(task["identifier"])
-    if not finish:
-        for identifier, key in partial.items():
-            open_by_class.setdefault(key, []).append(identifier)
+    for identifier, key in partial.items():
+        open_by_class.setdefault(key, []).append(identifier)
     used = len({task["identifier"] for task in tasks if task["status"] in OPEN_STATUSES and task["auto"]}
                | set(partial))
     previous = previous_conclusions(watcher_rows)
@@ -872,7 +883,7 @@ def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=
             conclusion = "作らない:1回だけ"
         elif key in open_by_class:
             conclusion = "作らない:開いたタスク " + sorted(open_by_class[key], key=task_order)[0]
-        elif used - (finish and key in unfinished) >= AUTO_LIMIT:
+        elif used >= AUTO_LIMIT:
             conclusion = "作らない:上限"
         else:
             reason, shown = hold_back_values(*usage())
@@ -880,7 +891,7 @@ def decide(watcher_rows, other_rows, tasks, usage, tried, at, pass_number, full=
                 conclusion = "見送り"
                 entry["reason"] = reason
             else:
-                used += not (finish and key in unfinished)
+                used += 1
                 conclusion = "作る"
         entry["conclusion"] = conclusion
         classes.append(entry)
@@ -1314,7 +1325,18 @@ def fixed_check(line):
     return match is not None and match.group(1).strip().rstrip("。.") not in ("", "なし")
 
 
-def closed_tasks(project, start, end):
+def loop_artifact(task):
+    title = task.get("title") or ""
+    head = LOOP_HEAD.fullmatch((task.get("description") or "").split("\n", 1)[0])
+    if head is None:
+        return False
+    if head["kind"] == load_sibling("squad-lessons").CANDIDATE_KIND:
+        return title.startswith(load_sibling("squad-lessons").TITLE_PREFIX)
+    shapes = {COPY_KIND: COPY_TITLE, RECORD_KIND: RECORD_TITLE, REPORT_KIND: REPORT_TITLE}
+    return head["kind"] in shapes and shapes[head["kind"]].fullmatch(title) is not None
+
+
+def closed_tasks(project, start, end, excluded=None):
     for status in CLOSED_STATUSES:
         offset = 0
         while True:
@@ -1322,8 +1344,12 @@ def closed_tasks(project, start, end):
                              "--offset", str(offset), "--updated-since", start, "--updated-until", end])
             batch = page["issues"]
             for task in batch:
-                if task.get("project_id") == project and (task.get("metadata") or {}).get("improve_log") is not True:
+                if task.get("project_id") != project or (task.get("metadata") or {}).get("improve_log") is True:
+                    continue
+                if not loop_artifact(task):
                     yield task
+                elif excluded is not None:
+                    excluded.add(task["identifier"])
             if not page.get("has_more") or not batch:
                 break
             offset += len(batch)
@@ -1461,7 +1487,16 @@ def read_failed_runs(project, squad, roster, start, end, pass_number, rows, home
     return new_rows, count
 
 
-def read_sweeps(project, sweep_agent, rows, data, scratch):
+def first_written(group):
+    taken, result = set(), []
+    for first, lines, identifier, task in group:
+        numbers = range(first, first + len(lines))
+        result.append((first, [line for number, line in zip(numbers, lines) if number not in taken], identifier, task))
+        taken.update(numbers)
+    return result
+
+
+def read_sweeps(project, sweep_agent, rows, data, start, end):
     drift_seen = {drift_event_identity(fields) for kind, fields in rows
                   if kind == "出来事" and fields[3] == DRIFT_KIND}
     sources = {fields[6] for kind, fields in rows if kind == "出来事" and fields[0] == "掃除" and fields[3] != DRIFT_KIND}
@@ -1471,52 +1506,48 @@ def read_sweeps(project, sweep_agent, rows, data, scratch):
         if kind == "未分類" and fields[2] not in sources:
             pending.setdefault(fields[2], fields)
     read = set(data.get("read") or [])
-    new_rows, skipped, ignored, classified = [], [], 0, 0
-    for task in list_sweep_tasks(project):
-        sweep_id = task["identifier"]
-        comments = cli_json(["issue", "comment", "list", task["id"], "--full"])
-        for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
-            if comment.get("author_id") != sweep_agent:
-                continue
-            for attachment in comment.get("attachments") or []:
-                if attachment.get("filename") != LOG_ATTACHMENT or attachment["id"] in read:
-                    continue
-                where = {"task": task["id"], "comment": comment["id"], "attachment": attachment["id"]}
-                try:
-                    if UUID.fullmatch(attachment["id"]) is None:
-                        raise ValueError("添付の ID の形が違います")
-                    found = parse_log(download_attachment(attachment["id"], scratch), SWEEP_KINDS)
-                    for kind, fields in found:
-                        if kind in ("出来事", "数えない") and fields[0] != "掃除":
-                            raise ValueError("掃除の行の書いたものが 掃除 ではありません")
-                        if kind == "数えない" and fields[1] not in SWEEP_NOT_COUNTED_REASONS:
-                            raise ValueError(f"掃除が選べない理由です: {fields[1]}")
-                except ValueError as error:
-                    skipped.append({**where, "reason": str(error)})
-                    continue
-                read.add(attachment["id"])
-                gaps = {drift_source(fields[1], fields[2]) for kind, fields in found
-                        if kind == "ずれ" and fields[0] == sweep_id}
+    new_rows, ignored, classified = [], 0, 0
+    records, skipped = read_records(project, sweep_agent, (start, end))
+    for sweep_id, group in records.items():
+        valid = []
+        for _, lines, identifier, task in sorted(first_written(group), key=lambda item: item[0]):
+            found = parse_log("".join(lines), SWEEP_KINDS)
+            try:
                 for kind, fields in found:
-                    if kind not in ("出来事", "数えない"):
-                        continue
-                    if kind == "出来事" and fields[3] == DRIFT_KIND:
-                        identity = drift_event_identity(fields)
-                        if fields[2] != DRIFT_CLASS or identity[0] != sweep_id or identity[1] not in gaps:
-                            ignored += 1
-                        elif identity not in drift_seen:
-                            drift_seen.add(identity)
-                            new_rows.append((kind, fields))
-                        continue
-                    origin = fields[6] if kind == "出来事" else fields[3]
-                    target = pending.get(origin)
-                    if target is None or origin in sources or (
-                            kind == "出来事" and (fields[3], fields[7], fields[8]) != (target[1], target[3], target[4])):
+                    if kind in ("出来事", "数えない") and fields[0] != "掃除":
+                        raise ValueError("掃除の行の書いたものが 掃除 ではありません")
+                    if kind == "数えない" and fields[1] not in SWEEP_NOT_COUNTED_REASONS:
+                        raise ValueError(f"掃除が選べない理由です: {fields[1]}")
+            except ValueError as error:
+                skipped.append({"task": identifier, "reason": str(error)})
+            else:
+                valid.append((task, found))
+        gaps = {drift_source(fields[1], fields[2]) for _, found in valid for kind, fields in found
+                if kind == "ずれ" and fields[0] == sweep_id}
+        for task, found in valid:
+            if task in read:
+                continue
+            read.add(task)
+            for kind, fields in found:
+                if kind not in ("出来事", "数えない"):
+                    continue
+                if kind == "出来事" and fields[3] == DRIFT_KIND:
+                    identity = drift_event_identity(fields)
+                    if fields[2] != DRIFT_CLASS or identity[0] != sweep_id or identity[1] not in gaps:
                         ignored += 1
-                        continue
-                    sources.add(origin)
-                    classified += 1
-                    new_rows.append((kind, fields))
+                    elif identity not in drift_seen:
+                        drift_seen.add(identity)
+                        new_rows.append((kind, fields))
+                    continue
+                origin = fields[6] if kind == "出来事" else fields[3]
+                target = pending.get(origin)
+                if target is None or origin in sources or (
+                        kind == "出来事" and (fields[3], fields[7], fields[8]) != (target[1], target[3], target[4])):
+                    ignored += 1
+                    continue
+                sources.add(origin)
+                classified += 1
+                new_rows.append((kind, fields))
     data["read"] = sorted(read)
     return new_rows, {"classified": classified, "ignored": ignored, "skipped": skipped}
 
@@ -1534,29 +1565,40 @@ def split_copies(lines, room):
         yield chunk
 
 
+def skip_written(found, lines, offset, last, kind):
+    starts = {}
+    for first, content, identifier in found:
+        starts.setdefault(first, (content, identifier))
+    while last + 1 in starts:
+        content, identifier = starts[last + 1]
+        if lines[offset:offset + len(content)] != content:
+            raise ValueError(f"{identifier} の{NUMBERED_KINDS[kind][4]}")
+        offset += len(content)
+        last += len(content)
+    return offset, last
+
+
+def create_chunks(project, kind, prefix, lines, last, scratch):
+    room = COPY_BYTES - len(f"{loop_head(kind, project)}\n\n```\n```\n".encode("utf-8"))
+    for chunk in split_copies(lines, room):
+        first, last = last + 1, last + len(chunk)
+        task = create_task(project, kind, f"{prefix} {first}〜{last} 行目", f"```\n{''.join(chunk)}```\n",
+                           scratch, ["--status", "done", "--allow-duplicate"])
+        yield task, len(chunk)
+
+
 def copy_out(project, data, state, now, scratch):
     lines = split_rows((state / LOG_FILE).read_bytes().decode("utf-8"))
     recent = data.get("copy_time") and hours_between(data["copy_time"], now) < COPY_HOURS
     if len(lines) <= data["copy_rows"] or recent:
         return 0, []
     copies, skipped = read_copies(project, data["watcher"], after=data["copy_last"])
-    starts = {}
-    for first, content, identifier in copies:
-        starts.setdefault(first, (content, identifier))
-    while data["copy_last"] + 1 in starts:
-        content, identifier = starts[data["copy_last"] + 1]
-        if lines[data["copy_rows"]:data["copy_rows"] + len(content)] != content:
-            raise ValueError(f"{identifier} の記録の写しが手元の記録と違います。別のホストも監視していないか確認してください")
-        data["copy_rows"] += len(content)
-        data["copy_last"] += len(content)
+    data["copy_rows"], data["copy_last"] = skip_written(copies, lines, data["copy_rows"], data["copy_last"],
+                                                        COPY_KIND)
     fresh = lines[data["copy_rows"]:]
-    room = COPY_BYTES - len(f"{loop_head(COPY_KIND, project)}\n\n```\n```\n".encode("utf-8"))
-    for chunk in split_copies(fresh, room):
-        first, last = data["copy_last"] + 1, data["copy_last"] + len(chunk)
-        create_task(project, COPY_KIND, f"改善のループの記録の写し {first}〜{last} 行目", f"```\n{''.join(chunk)}```\n",
-                    scratch, ["--status", "done", "--allow-duplicate"])
-        data["copy_rows"] += len(chunk)
-        data["copy_last"] = last
+    for _, count in create_chunks(project, COPY_KIND, COPY_PREFIX, fresh, data["copy_last"], scratch):
+        data["copy_rows"] += count
+        data["copy_last"] += count
     data["copy_time"] = now
     return len(fresh), skipped
 
@@ -1705,22 +1747,29 @@ def task_body(entry, events, start, at, read_count, tried, found):
     return "\n".join(lines)
 
 
-def find_partials(tasks, watcher, squad, repository):
-    found = {}
+def find_partials(tasks, watcher, project, recorded):
+    finishable, left = {}, {}
     for task in tasks:
-        if (task["status"] != "backlog" or task.get("creator_id") != watcher
-                or not (task.get("title") or "").startswith(IMPROVE_PREFIX)):
+        identifier, description = task["identifier"], task.get("description") or ""
+        head = LOOP_HEAD.fullmatch(description.split("\n", 1)[0])
+        if task["status"] not in OPEN_STATUSES or (head is not None and head["project"] != project):
             continue
-        keys = CLASS_LINE.findall(task.get("description") or "")
-        if len(keys) != 1:
+        keys = CLASS_LINE.findall(description)
+        shaped = len(keys) == 1 and (task.get("title") or "").startswith(IMPROVE_PREFIX)
+        key = recorded.get(identifier) or (keys[0] if shaped else None)
+        if key is None:
             continue
-        key = keys[0]
-        assignee = task.get("assignee_id")
-        if assignee is None or (assignee == squad and marked(task, "improve_class", key)
-                                and marked(task, "improve_auto", "true")
-                                and (repository is None or marked(task, "repository", repository))):
-            found[task["identifier"]] = (key, task)
-    return found
+        metadata = task.get("metadata") or {}
+        if "improve_class" in metadata and "improve_auto" in metadata:
+            if shaped and head is None and task["status"] == "backlog":
+                left[identifier] = (key, task)
+            continue
+        own = shaped and head is not None and head["kind"] == IMPROVE_KIND and created_by(task, {watcher})
+        if task["status"] != "backlog" and (own or identifier in recorded):
+            finishable[identifier] = (key, task)
+        elif shaped:
+            left[identifier] = (key, task)
+    return finishable, left
 
 
 def improve_tasks(tasks, keys, partials):
@@ -1742,24 +1791,20 @@ def improve_tasks(tasks, keys, partials):
     return entries
 
 
-def finish_task(task, key, squad, repository):
-    metadata = [("improve_class", key, "string"), ("improve_auto", "true", "bool")]
-    if repository is not None:
-        metadata.append(("repository", repository, "string"))
-    for name, value, kind in metadata:
-        if not marked(task, name, value):
-            cli(["issue", "metadata", "set", task["id"], "--key", name, "--value", value, "--type", kind])
-    if task.get("assignee_id") != squad:
-        cli(["issue", "assign", task["id"], "--to-id", squad, "--no-start"])
-    cli(["issue", "status", task["id"], "todo"])
+def finish_task(task, key, project):
+    metadata = task.get("metadata") or {}
+    for name, value, kind in (("improve_class", key, "string"), ("improve_auto", "true", "bool")):
+        if name in metadata:
+            continue
+        if cli_json(["issue", "get", task["id"]]).get("project_id") != project:
+            raise ValueError("タスクが自分のプロジェクトにありません。マークを書きません")
+        cli(["issue", "metadata", "set", task["id"], "--key", name, "--value", value, "--type", kind])
 
 
-def sweep_attempts(project, sweep_agent, scratch):
-    rows = []
-    for task in list_sweep_tasks(project):
-        found, _, _ = collect_copies(task["id"], sweep_agent, SWEEP_KINDS, scratch)
-        rows += found
-    return failed_attempts(rows)
+def sweep_attempts(project, sweep_agent):
+    records, _ = read_records(project, sweep_agent)
+    return failed_attempts([row for group in records.values() for _, lines, _, _ in first_written(group)
+                            for row in parse_log("".join(lines))])
 
 
 def improve_step(args, data, state, scratch, rows, now, number):
@@ -1767,60 +1812,103 @@ def improve_step(args, data, state, scratch, rows, now, number):
     start = window_start(now)
     raw, _, _ = count_events(rows, read_times(rows), {}, start, now)
     keys = {key for key, count in raw.items() if count >= 2}
-    only = args.repo[0] if len(args.repo) == 1 else None
-    if keys:
-        snapshot = list_tasks(args.project)
-        partials = find_partials(snapshot, data["watcher"], args.squad, only)
-        tasks = improve_tasks(snapshot, keys, partials)
-    else:
-        partials, tasks = {}, []
-    by_key = {}
-    for identifier, (key, task) in sorted(partials.items(), key=lambda item: task_order(item[0])):
-        by_key.setdefault(key, (identifier, task))
+    recorded = {fields[2]: fields[1] for kind, fields in rows if kind == "作りかけ"}
+    snapshot = list_tasks(args.project)
+    finishable, left = find_partials(snapshot, data["watcher"], args.project, recorded)
+    partial = {identifier: key for identifier, (key, _) in [*finishable.items(), *left.items()]}
+    tasks = improve_tasks(snapshot, keys, partial)
     attempts = []
 
     def tried(key):
         if not attempts:
             try:
-                attempts.append(sweep_attempts(args.project, args.sweep_agent, scratch))
+                attempts.append(sweep_attempts(args.project, args.sweep_agent))
             except READ_ERRORS:
                 attempts.append(None)
         return "確認できない:掃除の結果" if attempts[0] is None else attempts[0].get(key, "なし")
 
     result, events = decide(rows, [], tasks, memo(lambda: run_usage(args.usage_read)), tried, now, number,
-                            full=False, partial={identifier: key for identifier, (key, _) in partials.items()},
-                            finish=True)
+                            full=False, partial=partial)
     append_rows(log, result["rows"])
     read_count = sum(start <= when <= now for when in read_times(rows).values())
-    recorded = {fields[2] for kind, fields in rows if kind == "作りかけ"}
     summary = {"judged": sum(kind == "判定" for kind, _ in result["rows"]),
                "held": sum(kind == "見送り" for kind, _ in result["rows"]),
-               "created": [], "finished": [], "create_stopped": None}
+               "created": [], "finished": [], "unmarked": sorted(left, key=task_order), "create_stopped": None}
+    for identifier in sorted(finishable, key=task_order):
+        key, task = finishable[identifier]
+        try:
+            finish_task(task, key, args.project)
+        except READ_ERRORS as error:
+            if identifier not in recorded:
+                append_rows(log, [("作りかけ", (str(number), key, identifier))])
+            summary["create_stopped"] = f"{identifier}: {error}"
+            break
+        append_rows(log, [("作った", (str(number), key, identifier))])
+        summary["finished"].append(identifier)
     for entry in result["classes"]:
+        if summary["create_stopped"] is not None:
+            break
         if entry["conclusion"] != "作る":
             continue
-        key, identifier, task = entry["key"], None, None
+        key, identifier = entry["key"], None
         try:
-            if key in by_key:
-                identifier, task = by_key[key]
-            else:
-                found = recall(args.project, key, args.repo, rows, now, entry["name"])
-                body = Path(scratch) / "body.md"
-                body.write_text(task_body(entry, events.get(key, []), start, now, read_count, tried(key), found),
-                                encoding="utf-8")
-                task = cli_json(["issue", "create", "--project", args.project, "--status", "backlog",
-                                 "--title", IMPROVE_PREFIX + entry["name"], "--description-file", str(body),
-                                 "--allow-external-file"])
-                identifier = task["identifier"]
-            finish_task(task, key, args.squad, only)
+            found = recall(args.project, key, args.repo, rows, now, entry["name"])
+            body = task_body(entry, events.get(key, []), start, now, read_count, tried(key), found)
+            task = create_task(args.project, IMPROVE_KIND, IMPROVE_PREFIX + entry["name"], body, scratch,
+                               ["--assignee-id", args.squad, "--status", "todo"])
+            identifier = task["identifier"]
+            finish_task(task, key, args.project)
         except READ_ERRORS as error:
-            if identifier is not None and identifier not in recorded:
+            if identifier is not None:
                 append_rows(log, [("作りかけ", (str(number), key, identifier))])
             summary["create_stopped"] = f"{identifier or entry['name']}: {error}"
             break
         append_rows(log, [("作った", (str(number), key, identifier))])
-        summary["finished" if key in by_key else "created"].append(identifier)
+        summary["created"].append(identifier)
     return summary
+
+
+def report(project, watcher, sweep_agent, sweep_id, text_file, records_file):
+    if TASK_IDENTIFIER.fullmatch(sweep_id) is None:
+        raise ValueError("掃除のタスクの識別子の形が違います")
+    text = text_file.read_bytes().decode("utf-8").rstrip()
+    if not text:
+        raise ValueError("報告の本文が空です")
+    content = "" if records_file is None else records_file.read_bytes().decode("utf-8")
+    parse_log(content, SWEEP_KINDS)
+    lines = split_rows(content)
+    records, skipped = read_records(project, sweep_agent)
+    written = [(first, found, identifier) for first, found, identifier, _ in records.get(sweep_id, [])]
+    offset = skip_written(written, lines, 0, 0, RECORD_KIND)[0] if lines else 0
+    identifiers = [identifier for _, _, identifier in written]
+    tasks = list_tasks(project, TASK_STATUSES)
+    _, left = find_partials(tasks, watcher, project, {})
+    if left:
+        text += ("\n\n### 始めるか閉じるかを人間が決める改善のタスク\n\n"
+                 f"マークがないので監視は始めない: {'、'.join(sorted(left, key=task_order))}")
+    title = f"{REPORT_PREFIX} {sweep_id}"
+    expected = f"{loop_head(REPORT_KIND, project)}\n\n{text}"
+    existing = None
+    for listed in tasks:
+        if listed.get("title") != title:
+            continue
+        task = cli_json(["issue", "get", listed["id"]])
+        try:
+            check_written(task, project, REPORT_KIND, sweep_agent, "agent", "今の掃除の担当")
+        except ValueError:
+            continue
+        if (task.get("description") or "").rstrip() == expected:
+            existing = task
+            break
+    with tempfile.TemporaryDirectory(dir=text_file.parent) as scratch:
+        for task, _ in create_chunks(project, RECORD_KIND, f"{RECORD_PREFIX} {sweep_id}", lines[offset:], offset,
+                                     scratch):
+            identifiers.append(task["identifier"])
+        if existing is None:
+            existing = create_task(project, REPORT_KIND, title, f"{text}\n", scratch,
+                                   ["--status", "done", "--allow-duplicate"])
+    return {"report": {"id": existing["id"], "identifier": existing["identifier"]}, "records": identifiers,
+            "skipped": skipped}
 
 
 def watch(args):
@@ -1842,7 +1930,8 @@ def watch(args):
             task_rows, tasks = read_finished_tasks(args.project, roster, start_time, now, number, rows)
             run_rows, runs = read_failed_runs(args.project, args.squad, roster, start_time, now, number,
                                               rows + task_rows, Path(os.path.expanduser("~")))
-            sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows, data, scratch)
+            sweep_rows, sweeps = read_sweeps(args.project, args.sweep_agent, rows + task_rows + run_rows, data,
+                                             start_time, now)
             append_rows(state / LOG_FILE, task_rows + run_rows + sweep_rows)
             improved = improve_step(args, data, state, scratch, rows + task_rows + run_rows + sweep_rows, now, number)
             copied, unused = copy_out(args.project, data, state, now, scratch)
@@ -1869,13 +1958,13 @@ def task_returns(task):
     raise ValueError(f"{task['identifier']} の戻りを読めません: {result.stderr.strip()}")
 
 
-def read_task_costs(args, cost):
+def read_task_costs(args, cost, excluded=None):
     roles = {agent["id"]: cost.role_name(agent["name"], args.project_key, args.member_key)
              for agent in cli_json(["agent", "list", "--include-archived"])}
     start = (parse_time(args.at) - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     truncate = cost.timestamp(args.at)
     tasks = {}
-    for task in closed_tasks(args.project, start, args.at):
+    for task in closed_tasks(args.project, start, args.at, excluded):
         comments = {comment["id"]: comment for comment in cli_json(["issue", "comment", "list", task["id"], "--full"])}
         marks, results = {}, []
         for identifier, comment in comments.items():
@@ -1944,7 +2033,8 @@ def cost_proposals(tasks, roles, cost):
 
 def cost_report(args):
     cost = load_sibling("squad-improve-cost-lib")
-    tasks = read_task_costs(args, cost)
+    excluded = set()
+    tasks = read_task_costs(args, cost, excluded)
     stages = {stage: cost.empty_role() for stage in cost.TABLE_STAGES}
     seconds = dict.fromkeys(cost.TABLE_STAGES, 0)
     roles = {}
@@ -1959,6 +2049,7 @@ def cost_report(args):
             for stage in row["from"]:
                 returns[stage] += 1
     lines = [f"### 工程ごとの戻りと費用（直近 {WINDOW_DAYS} 日）", "", f"対象の終わったタスク: {len(tasks)} 件", "",
+             f"ループが作ったタスクを除いた数: {len(excluded)} 件", "",
              "| 工程 | 戻りの数 | 実行の回数 | 実行の時間（秒） | トークンの数 |", "| --- | --- | --- | --- | --- |"]
     lines += [f"| {stage} | {returns[stage]} | {bucket['run_count']} | {seconds[stage]} | {total_tokens(bucket)} |"
               for stage, bucket in stages.items()]
@@ -2235,6 +2326,13 @@ def main():
     reporter.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
     reporter.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     reporter.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
+    sweep_reporter = subparsers.add_parser("report", help="掃除の記録と報告を、自分のプロジェクトの完了のタスクにする")
+    sweep_reporter.add_argument("--project", required=True, type=uuid_argument)
+    sweep_reporter.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    sweep_reporter.add_argument("--sweep-agent", required=True, type=uuid_argument, help="掃除の担当のエージェントの ID")
+    sweep_reporter.add_argument("--sweep-id", required=True, help="この掃除の実行のタスク")
+    sweep_reporter.add_argument("--text-file", type=Path, required=True, help="報告の本文を置いたファイル")
+    sweep_reporter.add_argument("--records", type=Path, help="この掃除で足した記録のファイル（無ければ省く）")
     coster = subparsers.add_parser("costs", help="工程ごとの戻りと費用の表と、構成の案を Markdown で出す")
     coster.add_argument("--project", required=True, type=uuid_argument)
     coster.add_argument("--project-key", required=True, help="エージェントの名前の先頭のプロジェクトのキー")
@@ -2288,6 +2386,9 @@ def main():
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "lesson-report":
             sys.stdout.write(lesson_report(args.project, args.squad))
+        elif args.command == "report":
+            result = report(args.project, args.watcher, args.sweep_agent, args.sweep_id, args.text_file, args.records)
+            print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "costs":
             sys.stdout.write(cost_report(args))
         else:
