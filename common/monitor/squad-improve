@@ -543,11 +543,6 @@ def last_pass(rows, now):
     return {"last_pass": last, "stopped": last is None or hours_between(last, now) > STOP_HOURS}
 
 
-def store_creators(squad, watcher):
-    members = cli_json(["squad", "member", "list", squad])
-    return {watcher} | {member["member_id"] for member in members if member["member_type"] == "member"}
-
-
 def created_by(task, creators):
     return task.get("creator_type") == "member" and task.get("creator_id") in creators
 
@@ -1988,13 +1983,12 @@ def load_sibling(name):
     return module
 
 
-def write_lesson(project, store, watcher, squad, role, evidence, text_file):
+def write_lesson(project, squad, role, evidence, text_file):
     lessons = load_sibling("squad-lessons")
     text = text_file.read_text(encoding="utf-8").removesuffix("\n").strip(" ")
     reason = lessons.refusal(text)
     if reason is not None:
         raise ValueError(f"教訓の候補を書きませんでした。本文を直してください: {reason}")
-    lessons.check_store(cli_json(["issue", "get", store]), project, store_creators(squad, watcher))
     sweeper = lessons.current_sweeper(project, squad, cli_json)
     if os.environ.get("MULTICA_AGENT_ID") != sweeper:
         raise ValueError("教訓の候補は、掃除の担当の実行だけが書けます")
@@ -2006,51 +2000,58 @@ def write_lesson(project, store, watcher, squad, role, evidence, text_file):
         if found.get("project_id") != project:
             raise ValueError(f"根拠のタスクがこのプロジェクトのものではありません: {task}")
         links.append((found["identifier"], task))
-    comments = cli_json(["issue", "comment", "list", store, "--full"])
-    for entry in lessons.read_lessons(comments, {sweeper}, lessons.human_members(squad, cli_json)):
-        if (entry["role"], entry["text"]) == (role, text):
-            return {"number": entry["number"], "digest": entry["digest"], "status": entry["status"], "posted": False}
-    number = lessons.next_number(comments)
+    for candidate in lessons.read_candidates(list_tasks(project, TASK_STATUSES), project):
+        if candidate["writer"] == sweeper and (candidate["role"], candidate["text"]) == (role, text):
+            status = lessons.candidate_status(candidate, lessons.human_members(squad, cli_json), cli_json)
+            return {"task": candidate["task"], "digest": candidate["digest"], "status": status, "posted": False}
     with tempfile.TemporaryDirectory() as scratch:
-        path = Path(scratch) / "lesson.md"
-        path.write_text(lessons.render(number, role, links, text), encoding="utf-8")
-        cli(["issue", "comment", "add", store, "--content-file", str(path), "--allow-external-file",
-             "--output", "json"])
-    return {"number": number, "digest": lessons.digest(role, text), "status": "承認待ち", "posted": True}
+        created = create_task(project, lessons.CANDIDATE_KIND, f"{lessons.TITLE_PREFIX}{role}",
+                              lessons.render(project, role, links, text), scratch,
+                              ["--status", "backlog", "--allow-duplicate"])
+    return {"task": created["identifier"], "digest": lessons.digest(project, role, text), "status": "承認待ち",
+            "posted": True}
 
 
-def lesson_report(project, store, watcher, squad):
+def lesson_report(project, squad):
     lessons = load_sibling("squad-lessons")
-    found = cli_json(["issue", "get", store])
-    lessons.check_store(found, project, store_creators(squad, watcher))
-    comments = cli_json(["issue", "comment", "list", store, "--full"])
-    authors = {comment["id"]: comment["author_id"] for comment in comments
-               if comment["author_type"] == "agent" and lessons.parse_candidate(comment)}
-    writers = set(authors.values())
+    candidates = lessons.read_candidates(list_tasks(project, TASK_STATUSES), project)
     sweeper = lessons.current_sweeper(project, squad, cli_json)
-    entries = lessons.read_lessons(comments, writers, lessons.human_members(squad, cli_json))
-    current = [entry for entry in entries if authors[entry["comment"]] == sweeper]
-    listed = [entry for entry in current if entry["status"] in ("承認待ち", "承認済み", "要再承認")]
-    rewritten = {(entry["role"], entry["text"]) for entry in current}
-    rejected = [f"- {entry['number']}: {entry['reason']}" for entry in entries if entry["status"] == "拒否"]
-    former = [f"- {entry['number']}: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない"
-              for entry in entries if authors[entry["comment"]] != sweeper and entry["status"] == "承認済み"
-              and (entry["role"], entry["text"]) not in rewritten]
-    pending = sum(entry["status"] == "承認待ち" for entry in listed)
+    humans = lessons.human_members(squad, cli_json)
+    rewritten = {(found["role"], found["text"]) for found in candidates if found["writer"] == sweeper}
+    listed, rejected, former, stranded = [], [], [], []
+    for found in candidates:
+        if found["reason"] is not None:
+            if found["backlog"]:
+                rejected.append(f"- {found['task']}: {found['reason']}")
+            continue
+        status = lessons.candidate_status(found, humans, cli_json)
+        current = found["writer"] == sweeper
+        replaced = not current and (found["role"], found["text"]) in rewritten
+        if found["backlog"] and current:
+            if status in ("承認待ち", "承認済み", "要再承認"):
+                listed.append((found, status))
+        elif status == "承認済み" and not replaced:
+            if found["backlog"]:
+                former.append(f"- {found['task']}: 承認の行はあるが、書き手が今の掃除の担当でないので、ロールに渡らない")
+            else:
+                stranded.append(f"- {found['task']}: 承認の行はあるが、`backlog` でないので、ロールに渡らない")
+    pending = [f"[{found['task']}](mention://issue/{found['id']})" for found, status in listed if status == "承認待ち"]
     approved = {}
-    for entry in listed:
-        if entry["status"] == "承認済み":
-            approved[entry["role"]] = approved.get(entry["role"], 0) + 1
+    for found, status in listed:
+        if status == "承認済み":
+            approved[found["role"]] = approved.get(found["role"], 0) + 1
     counts = "、".join(f"{role} {count} 件" for role, count in sorted(approved.items()))
-    lines = ["### 教訓", "", f"承認待ちの教訓: {pending} 件（[{found['identifier']}](mention://issue/{store})）", "",
+    linked = f"（{'、'.join(pending)}）" if pending else ""
+    lines = ["### 教訓", "", f"承認待ちの教訓: {len(pending)} 件{linked}", "",
              f"ロールごとの承認済みの教訓: {counts or 'なし'}", "", "#### 教訓の一覧"]
-    for entry in listed:
-        lines += ["", f"候補 {entry['number']}（ロール: {entry['role']}、{entry['status']}）", "",
-                  lessons.OPENING, entry["text"], lessons.FENCE]
+    for found, status in listed:
+        lines += ["", f"[{found['task']}](mention://issue/{found['id']})（ロール: {found['role']}、{status}）", "",
+                  lessons.OPENING, found["text"], lessons.FENCE]
     if not listed:
         lines += ["", "なし"]
     lines += ["", "#### 拒んだ候補", "", *(rejected or ["なし"])]
     lines += ["", "#### 前の担当の候補", "", *(former or ["なし"])]
+    lines += ["", "#### `backlog` でない承認済みの候補", "", *(stranded or ["なし"])]
     return "\n".join(lines) + "\n"
 
 
@@ -2163,10 +2164,10 @@ def main():
     resulter.add_argument("--out", type=Path, help="出した行を足す先")
     hitter = subparsers.add_parser("hits", help="類が当たっていた割合と、対策が効いた割合を数える")
     hitter.add_argument("--sweep", type=Path, required=True, help="掃除の記録の写し")
-    lesson_parser = subparsers.add_parser("lesson", help="教訓の候補を検査して、教訓のタスクへ番号を付けて足す")
+    lesson_parser = subparsers.add_parser("lesson", help="教訓の候補を検査して、候補のタスクを作る")
     lesson_parser.add_argument("--project", required=True, type=uuid_argument)
-    lesson_parser.add_argument("--store", required=True, type=uuid_argument, help="教訓のタスク")
-    lesson_parser.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    lesson_parser.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
+    lesson_parser.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     lesson_parser.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
     lesson_parser.add_argument("--role", required=True, help="教訓を渡すロールのキー")
     lesson_parser.add_argument("--evidence", required=True, action="append", type=uuid_argument,
@@ -2174,8 +2175,8 @@ def main():
     lesson_parser.add_argument("--text-file", type=Path, required=True, help="教訓の 1 行を置いたファイル")
     reporter = subparsers.add_parser("lesson-report", help="掃除の報告に載せる、教訓の一覧と件数を出す")
     reporter.add_argument("--project", required=True, type=uuid_argument)
-    reporter.add_argument("--store", required=True, type=uuid_argument, help="教訓のタスク")
-    reporter.add_argument("--watcher", required=True, type=uuid_argument, help="監視のアカウントの ID")
+    reporter.add_argument("--store", type=uuid_argument, help="使わない（受け取るだけ）")
+    reporter.add_argument("--watcher", type=uuid_argument, help="使わない（受け取るだけ）")
     reporter.add_argument("--squad", required=True, type=uuid_argument, help="ロールと人間のメンバーを読むスクワッドの ID")
     coster = subparsers.add_parser("costs", help="工程ごとの戻りと費用の表と、構成の案を Markdown で出す")
     coster.add_argument("--project", required=True, type=uuid_argument)
@@ -2218,11 +2219,10 @@ def main():
         elif args.command == "hits":
             print(json.dumps(hits(args.sweep), ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "lesson":
-            result = write_lesson(args.project, args.store, args.watcher, args.squad, args.role, args.evidence,
-                                  args.text_file)
+            result = write_lesson(args.project, args.squad, args.role, args.evidence, args.text_file)
             print(json.dumps(result, ensure_ascii=False, sort_keys=True, indent=2))
         elif args.command == "lesson-report":
-            sys.stdout.write(lesson_report(args.project, args.store, args.watcher, args.squad))
+            sys.stdout.write(lesson_report(args.project, args.squad))
         elif args.command == "costs":
             sys.stdout.write(cost_report(args))
         else:

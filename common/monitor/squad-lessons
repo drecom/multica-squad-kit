@@ -9,15 +9,16 @@ import sys
 import unicodedata
 
 
-STORE_TITLE = "改善のループの教訓"
+CANDIDATE_KIND = "教訓の候補"
+TITLE_PREFIX = "改善のループの教訓の候補: "
+PAGE_SIZE = 100
 SWEEP_TITLE = "改善のループの掃除"
 SWEEP_ROLES = ("claude-planner", "codex-planner")
 TEXT_LIMIT = 200
 DIGEST_LENGTH = 12
-HEADER = re.compile(r"教訓の候補 ([1-9][0-9]*)")
 ROLE_LINE = re.compile(r"ロール: ([a-z0-9][a-z0-9-]*)")
-APPROVE_LINE = re.compile(rf"教訓の承認: ([1-9][0-9]*) ([0-9a-f]{{{DIGEST_LENGTH}}})")
-REVOKE_LINE = re.compile(r"教訓の取り消し: ([1-9][0-9]*)")
+APPROVE_LINE = re.compile(rf"教訓の承認: ([0-9a-f]{{{DIGEST_LENGTH}}})")
+REVOKE_LINE = re.compile("教訓の取り消し")
 OPENING = "```text"
 FENCE = "```"
 BLANK_LOOKING = frozenset((0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x2800, 0x3164, 0xFFA0))
@@ -50,14 +51,13 @@ def refusal(text):
     return None
 
 
-def digest(role, text):
-    return hashlib.sha256(f"{role}\n{text}".encode("utf-8")).hexdigest()[:DIGEST_LENGTH]
+def digest(project, role, text):
+    return hashlib.sha256(f"{project}\n{role}\n{text}".encode("utf-8")).hexdigest()[:DIGEST_LENGTH]
 
 
-def render(number, role, evidence, text):
+def render(project, role, evidence, text):
     links = "、".join(f"[{label}](mention://issue/{task})" for label, task in evidence)
     return "\n".join((
-        f"教訓の候補 {number}",
         f"ロール: {role}",
         f"根拠: {links}",
         "",
@@ -68,49 +68,57 @@ def render(number, role, evidence, text):
         "承認するときは、次の行を写してこのタスクに書いてください。",
         "",
         OPENING,
-        f"教訓の承認: {number} {digest(role, text)}",
+        f"教訓の承認: {digest(project, role, text)}",
         FENCE,
         "",
-        f"取り消すときは `教訓の取り消し: {number}` と書いてください。",
+        "取り消すときは `教訓の取り消し` と書いてください。",
         "",
         "承認か取り消しの行だけのコメントを書いてください。理由や説明は別のコメントに書いてください。コードブロックに入れないでください。",
+        "",
+        "承認しても `backlog` のまま置いてください。閉じるか状態を変えると、ロールに渡らなくなります。",
     )) + "\n"
 
 
-def lines_of(comment):
-    return (comment.get("content") or "").replace("\r\n", "\n").split("\n")
+def lines_of(content):
+    return (content or "").replace("\r\n", "\n").split("\n")
 
 
-def parse_candidate(comment):
-    lines = lines_of(comment)
-    header = HEADER.fullmatch(lines[0])
-    if header is None:
+def read_candidate(task, project):
+    lines = lines_of(task.get("description"))
+    if (task.get("project_id") != project or task.get("creator_type") != "agent"
+            or not (task.get("title") or "").startswith(TITLE_PREFIX)
+            or lines[0] != f"改善のループ: {CANDIDATE_KIND} {project}"):
         return None
-    role = ROLE_LINE.fullmatch(lines[1]) if len(lines) > 1 else None
+    role = ROLE_LINE.fullmatch(next((line for line in lines[1:] if line), ""))
     body = []
     if OPENING in lines:
         start = lines.index(OPENING) + 1
         if FENCE in lines[start:]:
             body = lines[start:lines.index(FENCE, start)]
-    return int(header[1]), role[1] if role else None, body
+    text = body[0] if len(body) == 1 else None
+    if role is None or text is None:
+        reason = "候補の形が違います。ロールの行と、本文 1 行のコードブロックが要ります"
+    else:
+        reason = refusal(text)
+    return {"id": task["id"], "task": task["identifier"], "writer": task.get("creator_id"),
+            "backlog": task.get("status") == "backlog", "role": role[1] if role else None, "text": text,
+            "digest": digest(project, role[1], text) if reason is None else None, "reason": reason}
 
 
-def next_number(comments):
-    headers = (HEADER.fullmatch(lines_of(comment)[0]) for comment in comments)
-    return max((int(header[1]) for header in headers if header), default=0) + 1
+def read_candidates(tasks, project):
+    ordered = sorted(tasks, key=lambda item: (item["created_at"], item["id"]))
+    return [found for found in (read_candidate(task, project) for task in ordered) if found]
 
 
 def human_actions(comments, humans):
-    actions = {}
-    for comment in comments:
+    actions = []
+    for comment in sorted(comments, key=lambda item: (item["created_at"], item["id"])):
         if comment["author_type"] != "member" or comment["author_id"] not in humans:
             continue
-        lines = (line.rstrip() for line in lines_of(comment))
+        lines = (line.rstrip() for line in lines_of(comment.get("content")))
         matches = [APPROVE_LINE.fullmatch(line) or REVOKE_LINE.fullmatch(line) for line in lines if line]
-        if not all(matches):
-            continue
-        for match in matches:
-            actions.setdefault(int(match[1]), []).append(match[2] if match.re is APPROVE_LINE else None)
+        if all(matches):
+            actions += [match[1] if match.re is APPROVE_LINE else None for match in matches]
     return actions
 
 
@@ -125,27 +133,9 @@ def approval_status(history, current):
     return "取り消し" if revoked else "承認待ち"
 
 
-def read_lessons(comments, sweepers, humans):
-    ordered = sorted(comments, key=lambda item: (item["created_at"], item["id"]))
-    actions = human_actions(ordered, humans)
-    found = []
-    for comment in ordered:
-        if comment["author_type"] != "agent" or comment["author_id"] not in sweepers:
-            continue
-        parsed = parse_candidate(comment)
-        if parsed is None:
-            continue
-        number, role, body = parsed
-        text = body[0] if len(body) == 1 else None
-        if role is None or text is None:
-            reason = "候補の形が違います。ロールの行と、本文 1 行のコードブロックが要ります"
-        else:
-            reason = refusal(text)
-        current = digest(role, text) if reason is None else None
-        status = approval_status(actions.get(number, []), current) if reason is None else "拒否"
-        found.append({"number": number, "role": role, "text": text, "digest": current, "status": status,
-                      "reason": reason, "comment": comment["id"]})
-    return sorted(found, key=lambda item: item["number"])
+def candidate_status(candidate, humans, read):
+    comments = read(["issue", "comment", "list", candidate["id"], "--full"])
+    return approval_status(human_actions(comments, humans), candidate["digest"])
 
 
 def human_members(squad, read):
@@ -191,13 +181,6 @@ def current_sweeper(project, squad, read):
     return assignee
 
 
-def check_store(task, project, creators):
-    if (task.get("project_id") != project or task.get("title") != STORE_TITLE
-            or (task.get("metadata") or {}).get("improve_lessons") is not True
-            or task.get("creator_type") != "member" or task.get("creator_id") not in creators):
-        raise ValueError("教訓のタスクのプロジェクト・タイトル・improve_lessons=true・作り手を確認してください")
-
-
 def cli_json(arguments):
     result = subprocess.run(["multica", *arguments, "--output", "json"], capture_output=True, text=True, timeout=120)
     if result.returncode:
@@ -205,29 +188,43 @@ def cli_json(arguments):
     return json.loads(result.stdout)
 
 
-def approved_texts(task, role, squad, store, read):
+def list_backlog(project, read):
+    tasks, offset = {}, 0
+    while True:
+        page = read(["issue", "list", "--project", project, "--status", "backlog",
+                     "--limit", str(PAGE_SIZE), "--offset", str(offset)])
+        batch = page["issues"]
+        tasks.update((task["id"], task) for task in batch)
+        if not page.get("has_more") or not batch:
+            return list(tasks.values())
+        offset += len(batch)
+
+
+def approved_texts(task, role, squad, read):
     project = read(["issue", "get", task]).get("project_id")
-    lesson_task = read(["issue", "get", store])
-    if lesson_task.get("project_id") != project:
+    if not project:
+        return []
+    candidates = [found for found in read_candidates(list_backlog(project, read), project) if found["backlog"]]
+    if not candidates:
+        return []
+    sweeper = current_sweeper(project, squad, read)
+    matched = [found for found in candidates
+               if found["writer"] == sweeper and found["role"] == role and found["reason"] is None]
+    if not matched:
         return []
     humans = human_members(squad, read)
-    check_store(lesson_task, project, humans | {read(["squad", "get", squad]).get("creator_id")})
-    comments = read(["issue", "comment", "list", store, "--full"])
-    if not any(comment["author_type"] == "agent" and parse_candidate(comment) for comment in comments):
-        return []
-    sweepers = {current_sweeper(project, squad, read)}
-    return [entry["text"] for entry in read_lessons(comments, sweepers, humans)
-            if entry["status"] == "承認済み" and entry["role"] == role]
+    return [found["text"] for found in matched if candidate_status(found, humans, read) == "承認済み"]
 
 
 def main(argv):
     parser = argparse.ArgumentParser(prog="squad-lessons")
     parser.add_argument("task")
-    for name in ("--role", "--squad", "--store"):
+    for name in ("--role", "--squad"):
         parser.add_argument(name, required=True)
+    parser.add_argument("--store", help="使わない（受け取るだけ）")
     args = parser.parse_args(argv)
     try:
-        texts = approved_texts(args.task, args.role, args.squad, args.store, cli_json)
+        texts = approved_texts(args.task, args.role, args.squad, cli_json)
     except Exception as error:
         reason = str(error) if isinstance(error, ValueError) else type(error).__name__
         print(f"squad-lessons: 教訓を読めないので出しません（{reason}）", file=sys.stderr)

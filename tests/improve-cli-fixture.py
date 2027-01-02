@@ -153,11 +153,13 @@ def create_issue(world, args):
     path = option(args, "--description-file")
     if path is not None and "--allow-external-file" not in args:
         fail("--allow-external-file が要ります", 2)
+    description = Path(path).read_text(encoding="utf-8") if path is not None else ""
+    by_agent = description.startswith("改善のループ: 教訓の候補 ")
     issue = {"id": new_id(world), "identifier": identifier, "title": option(args, "--title"),
              "status": option(args, "--status"), "project_id": option(args, "--project"), "metadata": {},
-             "created_at": new_time(world), "updated_at": new_time(world), "creator_id": world["watcher"],
-             "creator_type": "member", "description": Path(path).read_text(encoding="utf-8") if path is not None else "", "assignee_id": None,
-             "description_revision": 0}
+             "created_at": new_time(world), "updated_at": new_time(world),
+             "creator_id": world["caller" if by_agent else "watcher"], "creator_type": "agent" if by_agent else "member",
+             "description": description, "assignee_id": None, "description_revision": 0}
     world["issues"][issue["id"]] = issue
     emit("issue-get", issue)
 
