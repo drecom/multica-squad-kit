@@ -1998,10 +1998,11 @@ def former_group(lessons, found, sweeper, humans):
     if found["reason"] is not None or found["writer"] == sweeper:
         return None
     comments = cli_json(["issue", "comment", "list", found["id"], "--full"])
-    if lessons.approval_status(lessons.human_actions(comments), found["digest"]) != "承認済み":
-        return None
     own = lessons.approval_status(lessons.human_actions(comments, humans), found["digest"])
-    return "rewrite" if own == "承認済み" else "choose"
+    if own == "承認済み":
+        return "rewrite"
+    anyone = lessons.approval_status(lessons.human_actions(comments), found["digest"])
+    return "choose" if own != "取り消し" and anyone == "承認済み" else None
 
 
 def post_lesson(lessons, project, squad, sweeper, role, evidence, text):

@@ -772,6 +772,14 @@ for number, author, text in ((1, human, old_only), (2, both, shared), (4, human,
 say(4, human, "member", "教訓の取り消し")
 hidden = plant(body("前\u200b後"))
 say(hidden, human, "member", approval("前\u200b後"))
+outside_revoked, own_revoked = "外の人が取り消した手順", "今の人が取り消した手順"
+written(outside_revoked)
+say(7, both, "member", approval(outside_revoked))
+say(7, human, "member", "教訓の取り消し")
+written(own_revoked)
+say(8, both, "member", approval(own_revoked))
+say(8, both, "member", "教訓の取り消し")
+say(8, human, "member", approval(own_revoked))
 change(5, status="done")
 
 world = load()
@@ -812,7 +820,7 @@ def rewritten(source):
 forget()
 got = report(next_squad)
 parts = sections(got)
-assert parts["書き直す候補"] == f"- NEW-5: {rewritable}\n- NEW-8: {rewritable}", got
+assert parts["書き直す候補"] == f"- NEW-5: {rewritable}\n- NEW-8: {rewritable}\n- NEW-10: {rewritable}", got
 assert parts["人間が選ぶ候補"] == f"- NEW-4: {choosable}", got
 assert parts["`backlog` でない承認済みの候補"] == closed_line, got
 assert parts["教訓の一覧"] == "なし" and "承認待ちの教訓: 0 件\n" in got, got
@@ -823,27 +831,28 @@ refused("候補でないタスク", "TEST-5", "TEST-5 はこのプロジェク�
 refused("承認がない", "NEW-6", "NEW-6 には、今の本文とロールに合う人間の承認がないか")
 refused("取り消した", "NEW-7", "NEW-7 には、今の本文とロールに合う人間の承認がないか")
 refused("検査で拒む", "NEW-9", "NEW-9 は検査に通りません")
+refused("今のスクワッドが取り消した", "NEW-11", "NEW-11 には、今の本文とロールに合う人間の承認がないか")
 refused("担当でない実行", "NEW-4", "掃除の担当の実行だけ", caller=sweeper)
 for extra in (("--role", "claude-implementer"), ("--evidence", evidence), ("--text-file", str(work / "lesson.txt"))):
     refused(extra[0], "NEW-4", "--from は、--role、--evidence、--text-file と一緒に渡せません", extra=extra)
 
 chosen = rewritten("NEW-4")
 checked = lessons.digest(project, "claude-implementer", old_only)
-assert chosen == {"task": "NEW-10", "digest": checked, "status": "承認待ち", "posted": True}, chosen
-made = candidate(7)
-assert (made["identifier"], made["creator_id"], made["status"]) == ("NEW-10", next_sweeper, "backlog"), made
+assert chosen == {"task": "NEW-12", "digest": checked, "status": "承認待ち", "posted": True}, chosen
+made = candidate(9)
+assert (made["identifier"], made["creator_id"], made["status"]) == ("NEW-12", next_sweeper, "backlog"), made
 assert made["description"] == candidate(1)["description"], made
-assert rewritten("NEW-4") == {**chosen, "posted": False} and len(candidates()) == 7, candidates()
-assert rewritten("NEW-5")["posted"] and rewritten("NEW-8")["posted"], candidates()
-refused("今の担当の候補", "NEW-10", "NEW-10 は今の掃除の担当が書いた候補です")
+assert rewritten("NEW-4") == {**chosen, "posted": False} and len(candidates()) == 9, candidates()
+assert all(rewritten(source)["posted"] for source in ("NEW-5", "NEW-8", "NEW-10")), candidates()
+refused("今の担当の候補", "NEW-12", "NEW-12 は今の掃除の担当が書いた候補です")
 
 got = report(next_squad)
 parts = sections(got)
 assert parts["書き直す候補"] == parts["人間が選ぶ候補"] == parts["`backlog` でない承認済みの候補"] == "なし", got
-assert "承認待ちの教訓: 3 件" in got, got
-say(7, human, "member", approval(old_only))
+assert "承認待ちの教訓: 4 件" in got, got
+say(9, human, "member", approval(old_only))
 assert shown(squad_id=next_squad) == ("", ""), shown(squad_id=next_squad)
-say(7, next_human, "member", approval(old_only))
+say(9, next_human, "member", approval(old_only))
 assert shown(squad_id=next_squad) == (f"承認した教訓:\n- {old_only}\n", ""), shown(squad_id=next_squad)
 (work / "second-host.json").unlink()
 PY
