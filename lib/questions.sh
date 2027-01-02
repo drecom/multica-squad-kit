@@ -437,7 +437,7 @@ improve_state_dir_applies() {
 ask_improve_state_dir() {
 	question_number=$(grep -c "" <<<"$question_titles")
 	question_titles=$(printf '%s\n監視の状態の置き場' "$question_titles"); question_total=$(grep -c "" <<<"$question_titles")
-	question_begin '監視の状態の置き場' '原本の監視が今使っている状態のディレクトリを引き継ぎます。手で登録した監視は、先に止めてください。' '絶対パス。引き継ぐものがなければ、空のまま進むと ~/.multica-agent/improve の下に作ります'
+	question_begin '監視の状態の置き場' '`squad-improve` で作った状態のディレクトリだけを引き継げます。`scripts/improve.py` の状態は引き継げません。手で登録した監視は、先に止めてください。' '絶対パス。引き継ぐものがなければ、空のまま進むと ~/.multica-agent/improve の下に作ります'
 	while :; do
 		question_prompt "${improve_state_dir-}"
 		[[ $answer != '~/'* ]] || answer=$HOME/${answer#??}
